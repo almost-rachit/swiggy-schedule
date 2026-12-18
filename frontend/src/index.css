@@ -1,0 +1,104 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Savor Surface & Canvas Tokens */
+  --savor-bg: #fbfaf7;
+  --savor-surface: #ffffff;
+  --savor-subtle: #f7f5f0;
+  --savor-muted: #f2efe8;
+  --savor-hover: #eae6dc;
+  --savor-ink-surface: #262622;
+
+  /* Savor Typography Tokens */
+  --savor-fg: #262622;
+  --savor-fg-secondary: #55544c;
+  --savor-fg-muted: #6e6d65;
+  --savor-fg-inverse: #ffffff;
+
+  /* Savor Brand Accent Tokens */
+  --savor-primary: #ee5b35;
+  --savor-primary-hover: #dc4c27;
+  --savor-primary-tint: #fff1ed;
+  --savor-primary-tint-strong: #fce2d9;
+  --savor-primary-fg: #c9411e;
+
+  /* Savor Border Tokens */
+  --savor-border: #eceae3;
+  --savor-border-strong: #d7d3c7;
+  --savor-input: #e2dfd5;
+
+  /* Savor AI Accent (Sage Green) */
+  --savor-ai-bg: #eef4e9;
+  --savor-ai-border: #d5e4cb;
+  --savor-ai-fg: #3b5933;
+
+  /* Savor Semantic Status Tokens */
+  --savor-success-bg: #eaf7ef;
+  --savor-success-border: #bde5cc;
+  --savor-success-fg: #1c6b3d;
+
+  --savor-warning-bg: #fef6e7;
+  --savor-warning-border: #f3d598;
+  --savor-warning-fg: #8c5207;
+
+  --savor-info-bg: #eef4ff;
+  --savor-info-border: #c8dafb;
+  --savor-info-fg: #2452b5;
+
+  --savor-error-bg: #fef2f2;
+  --savor-error-border: #fecaca;
+  --savor-error-fg: #b42318;
+  --savor-error-solid: #c92a2a;
+  --savor-error-solid-hover: #a61e1e;
+
+  /* Savor Profile Avatar Accent */
+  --savor-avatar-bg: #efd9c9;
+  --savor-avatar-fg: #854b27;
+
+  /* Radii */
+  --savor-radius-sm: 10px;
+  --savor-radius-md: 13px;
+  --savor-radius-lg: 16px;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--savor-bg);
+    color: var(--savor-fg);
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+      Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid var(--savor-primary);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@layer utilities {
+  .savor-eyebrow {
+    @apply text-xs font-semibold uppercase tracking-wider text-savor-muted;
+  }
+  .savor-page-title {
+    @apply text-2xl font-bold tracking-tight text-savor-fg;
+  }
+  .savor-section-title {
+    @apply text-base font-bold tracking-tight text-savor-fg sm:text-lg;
+  }
+  .savor-card-title {
+    @apply text-base font-semibold text-savor-fg;
+  }
+}
