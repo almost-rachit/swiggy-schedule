@@ -47,14 +47,26 @@ export function ModeBadge({ mode = 'fixed', label, className = '' }) {
 
 const STATUS_META = {
   confirmed: { label: 'Confirmed', tone: 'success' },
-  pending_confirmation: { label: 'Pending Confirmation', tone: 'warning' },
-  scheduled_routine: { label: 'Scheduled', tone: 'info' },
-  planned: { label: 'Scheduled', tone: 'info' },
+  pending_confirmation: { label: 'Waiting on you', tone: 'warning' },
+  scheduled_routine: { label: 'Lined up', tone: 'info' },
+  planned: { label: 'Lined up', tone: 'info' },
   skipped: { label: 'Skipped', tone: 'neutral' },
   cancelled: { label: 'Cancelled', tone: 'error' },
   expired: { label: 'Missed', tone: 'error' },
-  unavailable: { label: 'Unavailable', tone: 'warning' },
+  unavailable: { label: 'Sold out', tone: 'warning' },
 };
+
+export function MealSlotBadge({ mealType = 'lunch', className = '' }) {
+  const isDinner = String(mealType).toLowerCase() === 'dinner';
+  return (
+    <Badge
+      tone={isDinner ? 'info' : 'primary'}
+      className={`capitalize ${className}`}
+    >
+      {isDinner ? 'Dinner' : 'Lunch'}
+    </Badge>
+  );
+}
 
 export function StatusBadge({ status, labelOverride, className = '' }) {
   const meta = STATUS_META[status] || { label: status || 'Pending', tone: 'neutral' };

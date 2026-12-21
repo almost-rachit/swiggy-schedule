@@ -22,3 +22,8 @@ Thumbs.db
 
 # Local demo runtime data
 backend/data/
+
+# Playwright artifacts
+playwright-report/
+test-results/
+e2e/.tmp/

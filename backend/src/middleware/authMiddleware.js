@@ -63,25 +63,34 @@ export async function requireAuth(req, res, next) {
       : '';
 
     if (!token) {
+      const message = 'Missing Authorization Bearer token';
       return res.status(401).json({
-        error: 'Unauthorized',
-        message: 'Missing Authorization Bearer token',
+        error: { code: 'UNAUTHORIZED', message },
+        code: 'UNAUTHORIZED',
+        message,
+        requestId: req.id || null,
       });
     }
 
     if (env.isDemoMode) {
       const payload = verifyDemoToken(token);
       if (!payload) {
+        const message = 'Invalid or expired demo session token';
         return res.status(401).json({
-          error: 'Unauthorized',
-          message: 'Invalid or expired demo session token',
+          error: { code: 'UNAUTHORIZED', message },
+          code: 'UNAUTHORIZED',
+          message,
+          requestId: req.id || null,
         });
       }
       const profile = await scheduleStore.getProfileById(payload.sub);
       if (!profile) {
+        const message = 'User account not found';
         return res.status(401).json({
-          error: 'Unauthorized',
-          message: 'User account not found',
+          error: { code: 'UNAUTHORIZED', message },
+          code: 'UNAUTHORIZED',
+          message,
+          requestId: req.id || null,
         });
       }
       req.user = {

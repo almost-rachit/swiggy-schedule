@@ -1,11 +1,13 @@
 import { scheduleStore } from '../db/scheduleStore.js';
 import { getHolidayForDate } from '../config/holidays.js';
+import { sanitizeText } from '../utils/sanitize.js';
 import {
   calculatePricing,
   PLATFORM_FEE,
   recommendMealForUser,
 } from './aiRecommendationService.js';
 import {
+  buildConflictDetails,
   detectScheduleConflicts,
   hasMatchingOccurrenceInRange,
 } from './scheduleConflicts.js';
@@ -44,7 +46,7 @@ export function validateScheduleInput(payload, { partial = false, isCreate = fal
   }
 
   if (payload.title !== undefined && typeof payload.title === 'string') {
-    const trimmed = payload.title.trim();
+    const trimmed = sanitizeText(payload.title, { maxLength: 100 });
     if (trimmed.length > 80) {
       throw new ValidationError('Schedule title must be 80 characters or fewer');
     }
@@ -171,60 +173,77 @@ export async function listUserSchedules(userId, { dbClient } = {}) {
     scheduleStore.listCatalogue(),
   ]);
 
-  const enriched = await Promise.all(
-    schedules.map(async (s) => {
-      const food = s.fixed_food_item_id
-        ? catalogue.food_items.find((f) => f.id === s.fixed_food_item_id) || null
+  if (schedules.length === 0) {
+    return [];
+  }
+
+  // Batched occurrence lookup (1 query instead of N per-schedule queries)
+  const scheduleIds = schedules.map((s) => s.id);
+  const allOccurrences = await scheduleStore.listScheduledOrdersForSchedules(scheduleIds, {
+    dbClient,
+  });
+
+  const occsBySchedule = new Map();
+  for (const occ of allOccurrences) {
+    if (!occ.schedule_id) continue;
+    if (!occsBySchedule.has(occ.schedule_id)) {
+      occsBySchedule.set(occ.schedule_id, []);
+    }
+    occsBySchedule.get(occ.schedule_id).push(occ);
+  }
+
+  const foodById = new Map((catalogue.food_items || []).map((f) => [f.id, f]));
+
+  return schedules.map((s) => {
+    const food = s.fixed_food_item_id ? foodById.get(s.fixed_food_item_id) || null : null;
+    const occurrences = occsBySchedule.get(s.id) || [];
+    const currentDishPrice = food ? food.price + food.delivery_fee + PLATFORM_FEE : null;
+    const savedDishPrice =
+      s.saved_dish_price !== null && s.saved_dish_price !== undefined
+        ? Number(s.saved_dish_price)
         : null;
-      const occurrences = await scheduleStore.listScheduledOrdersForSchedule(s.id);
-      const currentDishPrice = food
-        ? food.price + food.delivery_fee + PLATFORM_FEE
-        : null;
-      const savedDishPrice =
-        s.saved_dish_price !== null && s.saved_dish_price !== undefined
-          ? Number(s.saved_dish_price)
-          : null;
-      const priceChanged =
-        s.selection_mode === 'fixed' &&
-        currentDishPrice !== null &&
-        savedDishPrice !== null &&
-        Math.abs(currentDishPrice - savedDishPrice) > 0.01;
-      const dishUnavailable =
-        s.selection_mode === 'fixed' &&
-        (!food || !food.availability_status || !food.restaurant_available);
+    const priceChanged =
+      s.selection_mode === 'fixed' &&
+      currentDishPrice !== null &&
+      savedDishPrice !== null &&
+      Math.abs(currentDishPrice - savedDishPrice) > 0.01;
+    const dishUnavailable =
+      s.selection_mode === 'fixed' &&
+      (!food || !food.availability_status || !food.restaurant_available);
 
-      const holidayWarnings = occurrences
-        .filter((o) => o.status !== 'skipped' && o.status !== 'expired')
-        .map((o) => {
-          const hol = getHolidayForDate(o.scheduled_date);
-          return hol ? { date: o.scheduled_date, ...hol, occurrence_id: o.id } : null;
-        })
-        .filter(Boolean);
+    const holidayWarnings = occurrences
+      .filter((o) => o.status !== 'skipped' && o.status !== 'expired')
+      .map((o) => {
+        const hol = getHolidayForDate(o.scheduled_date);
+        return hol ? { date: o.scheduled_date, ...hol, occurrence_id: o.id } : null;
+      })
+      .filter(Boolean);
 
-      return {
-        ...s,
-        fixed_food_item: food
-          ? {
-              ...food,
-              total_payable: currentDishPrice,
-            }
-          : null,
-        current_dish_price: currentDishPrice,
-        price_changed: priceChanged,
-        dish_unavailable: dishUnavailable,
-        holiday_warnings: holidayWarnings,
-        upcoming_occurrences: occurrences,
-        upcoming_occurrences_count: occurrences.filter(
-          (o) => o.status === 'pending_confirmation' || o.status === 'unavailable'
-        ).length,
-      };
-    })
-  );
-
-  return enriched;
+    return {
+      ...s,
+      fixed_food_item: food
+        ? {
+            ...food,
+            total_payable: currentDishPrice,
+          }
+        : null,
+      current_dish_price: currentDishPrice,
+      price_changed: priceChanged,
+      dish_unavailable: dishUnavailable,
+      holiday_warnings: holidayWarnings,
+      upcoming_occurrences: occurrences,
+      upcoming_occurrences_count: occurrences.filter(
+        (o) => o.status === 'pending_confirmation' || o.status === 'unavailable'
+      ).length,
+    };
+  });
 }
 
-export async function createUserSchedule(userId, payload, { dbClient } = {}) {
+export async function createUserSchedule(
+  userId,
+  payload,
+  { dbClient, referenceDate = new Date() } = {}
+) {
   validateScheduleInput(payload, { partial: false, isCreate: true });
 
   let savedDishPrice = null;
@@ -248,8 +267,8 @@ export async function createUserSchedule(userId, payload, { dbClient } = {}) {
   }
 
   const title =
-    typeof payload.title === 'string' && payload.title.trim()
-      ? payload.title.trim()
+    typeof payload.title === 'string' && sanitizeText(payload.title, { maxLength: 80 })
+      ? sanitizeText(payload.title, { maxLength: 80 })
       : `${payload.meal_type === 'lunch' ? 'Lunch' : 'Dinner'} Schedule`;
 
   const isActive = payload.active !== undefined ? Boolean(payload.active) : true;
@@ -273,22 +292,28 @@ export async function createUserSchedule(userId, payload, { dbClient } = {}) {
         ? Number(payload.ai_budget)
         : null,
     saved_dish_price: savedDishPrice,
-    skipped_dates: Array.isArray(payload.skipped_dates) ? payload.skipped_dates : [],
+    skipped_dates: Array.isArray(payload.skipped_dates)
+      ? Array.from(new Set(payload.skipped_dates)).slice(0, 120)
+      : [],
   };
 
   if (isActive) {
     const existingSchedules = await scheduleStore.listSchedules(userId, { dbClient });
     const conflicts = detectScheduleConflicts(candidate, existingSchedules);
     if (conflicts.length > 0) {
-      throw new ValidationError(conflicts[0].message, 409, 'SCHEDULE_CONFLICT', {
-        conflicts,
-      });
+      const details = buildConflictDetails(conflicts);
+      throw new ValidationError(
+        `${conflicts[0].message}. ${details.rule}`,
+        409,
+        'SCHEDULE_CONFLICT',
+        details
+      );
     }
   }
 
   const schedule = await scheduleStore.createSchedule(userId, candidate, { dbClient });
 
-  const generated = await generateOccurrencesForSchedule(schedule);
+  const generated = await generateOccurrencesForSchedule(schedule, { referenceDate });
   return { schedule, generated_occurrences: generated };
 }
 
@@ -351,9 +376,13 @@ export async function updateUserSchedule(userId, scheduleId, updates, { dbClient
       existingSchedules
     );
     if (conflicts.length > 0) {
-      throw new ValidationError(conflicts[0].message, 409, 'SCHEDULE_CONFLICT', {
-        conflicts,
-      });
+      const details = buildConflictDetails(conflicts);
+      throw new ValidationError(
+        `${conflicts[0].message}. ${details.rule}`,
+        409,
+        'SCHEDULE_CONFLICT',
+        details
+      );
     }
   }
 
@@ -415,9 +444,13 @@ export async function setScheduleActiveState(
       allSchedules
     );
     if (conflicts.length > 0) {
-      throw new ValidationError(conflicts[0].message, 409, 'SCHEDULE_CONFLICT', {
-        conflicts,
-      });
+      const details = buildConflictDetails(conflicts);
+      throw new ValidationError(
+        `${conflicts[0].message}. ${details.rule}`,
+        409,
+        'SCHEDULE_CONFLICT',
+        details
+      );
     }
   }
 
@@ -440,6 +473,74 @@ export async function setScheduleActiveState(
   }
 
   return { schedule: updated, generated_occurrences: generated };
+}
+
+/**
+ * Atomically pauses or resumes all schedules for a user.
+ * On resume, checks all target schedules for pairwise conflicts before mutating any row
+ * so partial state can never occur.
+ */
+export async function setAllSchedulesActiveState(
+  userId,
+  activeState,
+  { dbClient, referenceDate = new Date() } = {}
+) {
+  if (typeof activeState !== 'boolean') {
+    throw new ValidationError('active must be a boolean');
+  }
+
+  const allSchedules = await scheduleStore.listSchedules(userId, { dbClient });
+  const targets = allSchedules.filter((s) => Boolean(s.active) !== activeState);
+
+  if (targets.length === 0) {
+    return {
+      active: activeState,
+      updated_count: 0,
+      schedules: allSchedules,
+    };
+  }
+
+  if (activeState) {
+    const simulatedActive = allSchedules.map((s) => ({ ...s, active: true }));
+    for (const candidate of targets) {
+      const conflicts = detectScheduleConflicts(
+        { ...candidate, active: true, id: candidate.id },
+        simulatedActive
+      );
+      if (conflicts.length > 0) {
+        const details = buildConflictDetails(conflicts);
+        throw new ValidationError(
+          `Cannot resume "${candidate.title}": ${conflicts[0].message}. ${details.rule}`,
+          409,
+          'SCHEDULE_CONFLICT',
+          details
+        );
+      }
+    }
+  }
+
+  const updatedSchedules = [];
+  for (const sched of targets) {
+    const updated = await scheduleStore.updateSchedule(
+      sched.id,
+      userId,
+      { active: activeState },
+      { dbClient }
+    );
+    if (!activeState) {
+      await scheduleStore.deleteUnconfirmedOccurrencesForSchedule(sched.id, { dbClient });
+    } else {
+      await generateOccurrencesForSchedule(updated, { referenceDate });
+    }
+    updatedSchedules.push(updated);
+  }
+
+  const finalSchedules = await scheduleStore.listSchedules(userId, { dbClient });
+  return {
+    active: activeState,
+    updated_count: updatedSchedules.length,
+    schedules: finalSchedules,
+  };
 }
 
 export async function skipScheduleDate(userId, scheduleId, dateStr, { dbClient } = {}) {
@@ -574,18 +675,20 @@ export async function generateOccurrencesForSchedule(
   let catalogueItems = null;
   let preferences = null;
   let recentFoodIds = [];
+  let recentRestaurantIds = [];
   if (schedule.selection_mode === 'ai') {
-    const [catalogue, prefs, recent] = await Promise.all([
+    const [catalogue, prefs, recentCtx] = await Promise.all([
       scheduleStore.listCatalogue(),
       scheduleStore.getFoodPreferences(schedule.user_id),
-      scheduleStore.listRecentRecommendedFoodIds(schedule.user_id, 5),
+      scheduleStore.listRecentMealContext(schedule.user_id, 6),
     ]);
     catalogueItems = catalogue.food_items;
     preferences =
       schedule.ai_budget && Number(schedule.ai_budget) >= 50
         ? { ...prefs, daily_budget: Number(schedule.ai_budget) }
         : prefs;
-    recentFoodIds = [...recent];
+    recentFoodIds = recentCtx.map((r) => r.food_item_id).filter(Boolean);
+    recentRestaurantIds = recentCtx.map((r) => r.restaurant_id).filter(Boolean);
   }
 
   const createdOccurrences = [];
@@ -630,6 +733,8 @@ export async function generateOccurrencesForSchedule(
     let foodItemId = schedule.selection_mode === 'fixed' ? schedule.fixed_food_item_id : null;
     let totalAmount = schedule.selection_mode === 'fixed' ? fixedTotalAmount : 0;
     let aiExplanation = null;
+    let aiReasoning = [];
+    let aiSource = null;
 
     if (schedule.selection_mode === 'ai') {
       const rec = await recommendMealForUser({
@@ -637,13 +742,19 @@ export async function generateOccurrencesForSchedule(
         preferences,
         mealType: schedule.meal_type,
         recentFoodIds,
+        recentRestaurantIds,
         geminiClientOverride,
       });
+      aiReasoning = Array.isArray(rec.reasons) ? rec.reasons : [];
+      aiSource = rec.source || null;
       if (rec.recommended && rec.food_item) {
         foodItemId = rec.food_item.id;
         totalAmount = rec.pricing.total_payable;
         aiExplanation = rec.explanation;
         recentFoodIds.unshift(rec.food_item.id);
+        if (rec.food_item.restaurant_id) {
+          recentRestaurantIds.unshift(rec.food_item.restaurant_id);
+        }
       } else {
         foodItemId = null;
         totalAmount = 0;
@@ -667,6 +778,8 @@ export async function generateOccurrencesForSchedule(
       payment_method: schedule.payment_method || 'upi',
       total_amount: totalAmount,
       ai_explanation: aiExplanation,
+      ai_reasoning: aiReasoning,
+      ai_source: aiSource,
       lifecycle_stage: foodItemId ? 'RECOMMENDATION_READY' : 'OCCURRENCE_GENERATED',
     });
 
@@ -682,4 +795,89 @@ export async function generateOccurrencesForSchedule(
   }
 
   return createdOccurrences;
+}
+
+/**
+ * Re-evaluates upcoming unconfirmed AI occurrences when a user updates
+ * dietary, spice, dislike, cuisine, or budget preferences.
+ * Never mutates confirmed, skipped, expired, or paused occurrences.
+ */
+export async function refreshPendingAiOccurrencesForUser(
+  userId,
+  { now = new Date(), geminiClientOverride } = {}
+) {
+  const [schedules, occurrences, catalogue, prefs, recentCtx] = await Promise.all([
+    scheduleStore.listSchedules(userId),
+    scheduleStore.listUserOccurrences(userId),
+    scheduleStore.listCatalogue(),
+    scheduleStore.getFoodPreferences(userId),
+    scheduleStore.listRecentMealContext(userId, 6),
+  ]);
+
+  const scheduleById = new Map(schedules.map((s) => [s.id, s]));
+  const recentFoodIds = [];
+  const recentRestaurantIds = [];
+
+  for (const ctx of recentCtx) {
+    if (ctx.food_item_id) recentFoodIds.push(ctx.food_item_id);
+    if (ctx.restaurant_id) recentRestaurantIds.push(ctx.restaurant_id);
+  }
+
+  const pendingAiOccs = occurrences
+    .filter((occ) => {
+      if (occ.status !== 'pending_confirmation') return false;
+      if (!occ.schedule_id) return false;
+      const sched = scheduleById.get(occ.schedule_id);
+      if (!sched || !sched.active || sched.selection_mode !== 'ai') return false;
+      if (occ.confirmation_deadline && new Date(occ.confirmation_deadline) <= now) return false;
+      return true;
+    })
+    .sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)));
+
+  const updated = [];
+  for (const occ of pendingAiOccs) {
+    const sched = scheduleById.get(occ.schedule_id);
+    const effectivePrefs =
+      sched.ai_budget && Number(sched.ai_budget) >= 50
+        ? { ...prefs, daily_budget: Number(sched.ai_budget) }
+        : prefs;
+
+    const rec = await recommendMealForUser({
+      catalogue: catalogue.food_items,
+      preferences: effectivePrefs,
+      mealType: sched.meal_type || 'lunch',
+      recentFoodIds,
+      recentRestaurantIds,
+      geminiClientOverride,
+    });
+
+    const nextFoodId = rec.recommended && rec.food_item ? rec.food_item.id : null;
+    const nextAmount = rec.recommended && rec.pricing ? rec.pricing.total_payable : 0;
+    const patch = {
+      food_item_id: nextFoodId,
+      total_amount: nextAmount,
+      ai_explanation: rec.explanation,
+      ai_reasoning: Array.isArray(rec.reasons) ? rec.reasons : [],
+      ai_source: rec.source || null,
+      cart_snapshot: null,
+      lifecycle_stage: nextFoodId ? 'RECOMMENDATION_READY' : 'OCCURRENCE_GENERATED',
+    };
+
+    const saved = await scheduleStore.updateOccurrenceIfStatus(
+      occ.id,
+      ['pending_confirmation'],
+      patch
+    );
+    if (saved) {
+      updated.push(saved);
+      if (nextFoodId) {
+        recentFoodIds.unshift(nextFoodId);
+        if (rec.food_item?.restaurant_id) {
+          recentRestaurantIds.unshift(rec.food_item.restaurant_id);
+        }
+      }
+    }
+  }
+
+  return updated;
 }

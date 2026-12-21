@@ -32,6 +32,13 @@ export async function toggleScheduleApi(id) {
   });
 }
 
+export async function toggleAllSchedulesApi(active) {
+  return apiRequest('/schedules/toggle-all', {
+    method: 'POST',
+    body: JSON.stringify({ active: Boolean(active) }),
+  });
+}
+
 export async function deleteScheduleApi(id) {
   return apiRequest(`/schedules/${id}`, {
     method: 'DELETE',

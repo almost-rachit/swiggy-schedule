@@ -19,8 +19,39 @@ export async function fetchNotifications() {
   return apiRequest('/notifications');
 }
 
+export async function fetchNotificationPreferences() {
+  return apiRequest('/notifications/preferences');
+}
+
+export async function saveNotificationPreferences(payload) {
+  return apiRequest('/notifications/preferences', {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function markNotificationReadApi(id) {
+  return apiRequest(`/notifications/${id}/read`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function markAllNotificationsReadApi() {
+  return apiRequest('/notifications/read-all', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export async function dismissNotificationApi(id) {
+  return apiRequest(`/notifications/${id}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function runAutomationCycleNow() {
-  return apiRequest('/automation/run', {
+  return apiRequest('/automation/run-now', {
     method: 'POST',
     body: JSON.stringify({}),
   });

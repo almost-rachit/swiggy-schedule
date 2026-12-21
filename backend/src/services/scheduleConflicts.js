@@ -1,6 +1,7 @@
 import { getWeekdayFromDateStr } from '../utils/timezone.js';
 
 const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON_FIRST_RANK = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
 
 export const MEAL_TIME_BOUNDS = {
   lunch: { min: '11:00', max: '16:00', recommendedLabel: '11:30–15:30 IST' },
@@ -32,12 +33,14 @@ export function dateRangesOverlap(startA, endA, startB, endB) {
 
 /**
  * Checks whether a candidate schedule conflicts with existing active schedules.
- * Detects:
+ * Ignores paused/deleted schedules and never self-conflicts when editing.
+ * Detects & deduplicates:
  * 1. Same-time overlap: overlapping dates + shared weekday + delivery within < 60 mins
  * 2. Lunch & Dinner proximity overlap: shared weekday + opposite meal types within < 120 mins
  */
 export function detectScheduleConflicts(candidate, existingSchedules = []) {
   const conflicts = [];
+  const seenKeys = new Set();
   const candidateId = candidate.id || null;
   const candidateWeekdays = new Set((candidate.weekdays || []).map(Number));
   const candidateMins = timeToMinutes(candidate.preferred_time);
@@ -45,7 +48,7 @@ export function detectScheduleConflicts(candidate, existingSchedules = []) {
   const candidateEnd = candidate.end_date || null;
 
   for (const other of existingSchedules) {
-    if (!other || !other.active) continue;
+    if (!other || !other.active || other.deleted_at) continue;
     if (candidateId && other.id === candidateId) continue;
 
     const otherStart = other.start_date || null;
@@ -54,45 +57,74 @@ export function detectScheduleConflicts(candidate, existingSchedules = []) {
       continue;
     }
 
-    const sharedWeekdays = (other.weekdays || [])
-      .map(Number)
-      .filter((wd) => candidateWeekdays.has(wd));
+    const sharedWeekdays = Array.from(
+      new Set(
+        (other.weekdays || [])
+          .map(Number)
+          .filter((wd) => candidateWeekdays.has(wd))
+      )
+    ).sort((a, b) => (MON_FIRST_RANK[a] ?? 7) - (MON_FIRST_RANK[b] ?? 7));
     if (sharedWeekdays.length === 0) continue;
 
     const otherMins = timeToMinutes(other.preferred_time);
     const diffMins = Math.abs(candidateMins - otherMins);
-    const sharedLabels = sharedWeekdays.map((wd) => WEEKDAY_SHORT[wd]).join(', ');
+    const otherTime = String(other.preferred_time).slice(0, 5);
+    const otherTitle = other.title || `${other.meal_type} Schedule`;
+    const sharedWeekdayLabels = sharedWeekdays.map((wd) => WEEKDAY_SHORT[wd]);
+    const sharedLabels = sharedWeekdayLabels.join(', ');
 
     if (diffMins < 60) {
+      const dedupeKey = `same_time_conflict:${other.id}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
       conflicts.push({
         type: 'same_time_conflict',
         severity: 'blocking',
         conflicting_schedule_id: other.id,
-        conflicting_schedule_title: other.title || `${other.meal_type} Schedule`,
-        conflicting_time: String(other.preferred_time).slice(0, 5),
+        conflicting_schedule_title: otherTitle,
+        conflicting_time: otherTime,
         conflicting_meal_type: other.meal_type,
         shared_weekdays: sharedWeekdays,
-        message: `Overlaps with "${other.title}" (${other.meal_type} at ${String(
-          other.preferred_time
-        ).slice(0, 5)}) on ${sharedLabels}. Schedules must be at least 60 minutes apart.`,
+        shared_weekday_labels: sharedWeekdayLabels,
+        diff_minutes: diffMins,
+        message: `Overlaps with "${otherTitle}" (${other.meal_type} at ${otherTime}) on ${sharedLabels}`,
       });
     } else if (other.meal_type !== candidate.meal_type && diffMins < 120) {
+      const dedupeKey = `lunch_dinner_overlap:${other.id}`;
+      if (seenKeys.has(dedupeKey)) continue;
+      seenKeys.add(dedupeKey);
       conflicts.push({
         type: 'lunch_dinner_overlap',
         severity: 'blocking',
         conflicting_schedule_id: other.id,
-        conflicting_schedule_title: other.title || `${other.meal_type} Schedule`,
-        conflicting_time: String(other.preferred_time).slice(0, 5),
+        conflicting_schedule_title: otherTitle,
+        conflicting_time: otherTime,
         conflicting_meal_type: other.meal_type,
         shared_weekdays: sharedWeekdays,
-        message: `Lunch and Dinner schedules on ${sharedLabels} are only ${diffMins} minutes apart (conflicts with "${other.title}" at ${String(
-          other.preferred_time
-        ).slice(0, 5)}). Keep Lunch and Dinner at least 2 hours apart.`,
+        shared_weekday_labels: sharedWeekdayLabels,
+        diff_minutes: diffMins,
+        message: `Too close to "${otherTitle}" (${other.meal_type} at ${otherTime}) on ${sharedLabels}`,
       });
     }
   }
 
   return conflicts;
+}
+
+/**
+ * Returns structured conflict payload details with a single consolidated rule note
+ * so clients never have to repeat rule boilerplate per bullet.
+ */
+export function buildConflictDetails(conflicts = []) {
+  const hasProximity = conflicts.some((c) => c.type === 'lunch_dinner_overlap');
+  const rule = hasProximity
+    ? 'Keep schedules at least 60 minutes apart (2 hours between Lunch and Dinner).'
+    : 'Schedules need to be at least 60 minutes apart.';
+  return {
+    count: conflicts.length,
+    rule,
+    conflicts,
+  };
 }
 
 /**

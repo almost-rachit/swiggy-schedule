@@ -1,12 +1,17 @@
 import { scheduleStore } from '../db/scheduleStore.js';
+import { getHolidayForDate } from '../config/holidays.js';
+import { addDaysToDateStr, getLocalDatePartsInTimezone, getWeekdayFromDateStr } from '../utils/timezone.js';
 import { calculatePricing, filterEligibleCatalogue, recommendMealForUser } from './aiRecommendationService.js';
 import { generateOccurrencesForSchedule } from './scheduleService.js';
-import { processDueNotifications } from './notificationService.js';
+import { dispatchNotification, processDueNotifications } from './notificationService.js';
 import { PUSH_EVENT_TYPES, sendPushToUser } from './pushService.js';
 
 let workerIntervalHandle = null;
+let workerIntervalMs = 30000;
 let cycleInFlight = false;
 let lastCycleSummary = null;
+let lastRunAt = null;
+let nextRunAt = null;
 
 const MAX_EXECUTION_ATTEMPTS = 3;
 
@@ -108,25 +113,36 @@ async function prepareDueOccurrences({
     if (!jobCreated && job?.status === 'completed') continue;
 
     try {
-      const preferences = await scheduleStore.getFoodPreferences(occ.user_id);
+      const basePreferences = await scheduleStore.getFoodPreferences(occ.user_id);
       const schedule = occ.schedule;
+      const preferences =
+        schedule?.selection_mode === 'ai' &&
+        schedule?.ai_budget &&
+        Number(schedule.ai_budget) >= 50
+          ? { ...basePreferences, daily_budget: Number(schedule.ai_budget) }
+          : basePreferences;
       let food = occ.food_item_id
         ? catalogue.food_items.find((f) => f.id === occ.food_item_id) || null
         : null;
       let aiExplanation = occ.ai_explanation || null;
+      let aiReasoning = Array.isArray(occ.ai_reasoning) ? occ.ai_reasoning : [];
+      let aiSource = occ.ai_source || null;
 
       if (!food && schedule?.selection_mode === 'ai') {
-        const recent = await scheduleStore.listRecentRecommendedFoodIds(occ.user_id, 5);
+        const recentCtx = await scheduleStore.listRecentMealContext(occ.user_id, 6);
         const rec = await recommendMealForUser({
           catalogue: catalogue.food_items,
           preferences,
           mealType: schedule.meal_type || 'lunch',
-          recentFoodIds: recent,
+          recentFoodIds: recentCtx.map((r) => r.food_item_id).filter(Boolean),
+          recentRestaurantIds: recentCtx.map((r) => r.restaurant_id).filter(Boolean),
           geminiClientOverride,
         });
+        aiExplanation = rec.explanation;
+        aiReasoning = Array.isArray(rec.reasons) ? rec.reasons : [];
+        aiSource = rec.source || null;
         if (rec.recommended && rec.food_item) {
           food = rec.food_item;
-          aiExplanation = rec.explanation;
         }
       }
 
@@ -187,6 +203,8 @@ async function prepareDueOccurrences({
           food_item_id: food.id,
           total_amount: pricing.total_payable,
           ai_explanation: aiExplanation,
+          ai_reasoning: aiReasoning,
+          ai_source: aiSource,
           cart_snapshot: cartSnapshot,
           lifecycle_stage: 'CART_PREPARED',
         }
@@ -221,8 +239,96 @@ async function prepareDueOccurrences({
   return { preparedCount, unavailableCount };
 }
 
+async function emitScheduleHealthAlerts({ now, userId = null, webPushOverride = null }) {
+  const activeSchedules = await scheduleStore.listAllActiveSchedules();
+  const targetSchedules = userId
+    ? activeSchedules.filter((s) => s.user_id === userId)
+    : activeSchedules;
+  const catalogue = await scheduleStore.listCatalogue();
+  const foodById = new Map((catalogue.food_items || []).map((f) => [f.id, f]));
+  const todayIst = getLocalDatePartsInTimezone(now, 'Asia/Kolkata').dateStr;
+
+  let alertsSent = 0;
+
+  for (const sched of targetSchedules) {
+    // 1. Price drift & unavailable dish alerts (fixed mode)
+    if (sched.selection_mode === 'fixed' && sched.fixed_food_item_id) {
+      const food = foodById.get(sched.fixed_food_item_id);
+      if (!food || !food.availability_status || !food.restaurant_available) {
+        const res = await dispatchNotification({
+          userId: sched.user_id,
+          category: 'unavailable',
+          severity: 'warning',
+          title: 'Scheduled Dish Unavailable',
+          message: `"${food?.name || sched.title}" for "${sched.title}" is currently unavailable. Edit the schedule to pick a replacement.`,
+          actionUrl: `/create-schedule?edit=${sched.id}`,
+          actionLabel: 'Manage Schedule',
+          scheduleId: sched.id,
+          dedupeKey: `unavailable:${sched.id}:${todayIst}`,
+          now,
+          webPushOverride,
+        });
+        if (res.dispatched) alertsSent += 1;
+      } else {
+        const livePrice = calculatePricing(food).total_payable;
+        const savedPrice =
+          sched.saved_dish_price !== null && sched.saved_dish_price !== undefined
+            ? Number(sched.saved_dish_price)
+            : null;
+        if (savedPrice !== null && Math.abs(livePrice - savedPrice) > 0.01) {
+          const res = await dispatchNotification({
+            userId: sched.user_id,
+            category: 'price_alert',
+            severity: 'warning',
+            title: 'Price Drift Detected',
+            message: `${food.name} on "${sched.title}" changed from ₹${savedPrice} to ₹${livePrice}. Past confirmed orders are unchanged.`,
+            actionUrl: `/create-schedule?edit=${sched.id}`,
+            actionLabel: 'Manage Schedule',
+            scheduleId: sched.id,
+            dedupeKey: `price_drift:${sched.id}:${savedPrice}:${livePrice}`,
+            now,
+            webPushOverride,
+          });
+          if (res.dispatched) alertsSent += 1;
+        }
+      }
+    }
+
+    // 2. Upcoming holiday pre-alert (next 14 IST days)
+    const skippedSet = new Set(Array.isArray(sched.skipped_dates) ? sched.skipped_dates : []);
+    for (let offset = 0; offset < 14; offset += 1) {
+      const dateStr = addDaysToDateStr(todayIst, offset);
+      if (sched.start_date && dateStr < sched.start_date) continue;
+      if (sched.end_date && dateStr > sched.end_date) continue;
+      if (skippedSet.has(dateStr)) continue;
+      const wd = getWeekdayFromDateStr(dateStr);
+      if (!Array.isArray(sched.weekdays) || !sched.weekdays.includes(wd)) continue;
+
+      const holiday = getHolidayForDate(dateStr);
+      if (!holiday) continue;
+
+      const res = await dispatchNotification({
+        userId: sched.user_id,
+        category: 'holiday',
+        severity: 'info',
+        title: `Holiday Ahead: ${holiday.name}`,
+        message: `"${sched.title}" is scheduled on ${dateStr} (${holiday.name}). Skip it now if you won't need delivery.`,
+        actionUrl: '/',
+        actionLabel: 'Review Calendar',
+        scheduleId: sched.id,
+        dedupeKey: `holiday:${sched.id}:${dateStr}`,
+        now,
+        webPushOverride,
+      });
+      if (res.dispatched) alertsSent += 1;
+    }
+  }
+
+  return alertsSent;
+}
+
 /**
- * Step C: At notify_at (-30 min), transition CART_PREPARED -> PENDING_CONFIRMATION and send confirmation_required push.
+ * Step C: At user's reminder lead window (30/60/90m before cutoff), send confirmation reminder.
  * Also sends deadline_approaching push when <= 15m remain before confirmation_deadline.
  */
 async function notifyDueConfirmations({ occurrences, now, userId, webPushOverride }) {
@@ -230,23 +336,63 @@ async function notifyDueConfirmations({ occurrences, now, userId, webPushOverrid
   const nowMs = now.getTime();
   let pushSentCount = 0;
   let reminderSentCount = 0;
+  let inAppReminderCount = 0;
 
   const notifications = await scheduleStore.listNotifications({ userId });
   const notifByOcc = new Map(notifications.map((n) => [n.scheduled_order_id, n]));
   const catalogue = await scheduleStore.listCatalogue();
+  const notifPrefsCache = new Map();
+
+  async function getUserNotifPrefs(uid) {
+    if (!notifPrefsCache.has(uid)) {
+      notifPrefsCache.set(uid, await scheduleStore.getNotificationPreferences(uid));
+    }
+    return notifPrefsCache.get(uid);
+  }
 
   for (const occ of occurrences) {
     if (occ.status !== 'pending_confirmation') continue;
     const notif = notifByOcc.get(occ.id);
     if (!notif) continue;
 
-    const notifyMs = new Date(notif.notify_at).getTime();
     const deadlineMs = new Date(occ.confirmation_deadline).getTime();
-    if (nowMs < notifyMs || nowMs > deadlineMs) continue;
+    if (nowMs > deadlineMs) continue;
+
+    const userPrefs = await getUserNotifPrefs(occ.user_id);
+    const leadMinutes = [30, 60, 90].includes(Number(userPrefs?.reminder_lead_minutes))
+      ? Number(userPrefs.reminder_lead_minutes)
+      : 30;
+    const leadStartMs = deadlineMs - leadMinutes * 60 * 1000;
+    const notifyMs = Math.min(new Date(notif.notify_at).getTime(), leadStartMs);
 
     const food = occ.food_item_id
       ? catalogue.food_items.find((f) => f.id === occ.food_item_id) || null
       : null;
+    const foodName = food?.name || occ.cart_snapshot?.food_name || 'Scheduled Meal';
+    const isAi = occ.schedule?.selection_mode === 'ai';
+
+    // Phase 06 configurable pre-cutoff in-app reminder
+    if (nowMs >= leadStartMs && nowMs < deadlineMs) {
+      const urgent = deadlineMs - nowMs <= 15 * 60 * 1000;
+      const inAppRes = await dispatchNotification({
+        userId: occ.user_id,
+        category: 'reminder',
+        severity: urgent ? 'warning' : 'info',
+        title: urgent ? `Urgent: Confirm ${foodName}` : `Confirm Your ${occ.schedule?.meal_type === 'dinner' ? 'Dinner' : 'Lunch'}`,
+        message: `${foodName} (${occ.scheduled_date} • ₹${occ.total_amount || occ.cart_snapshot?.total_payable || 0}) needs confirmation before cutoff.`,
+        actionUrl: `/confirmations?occurrenceId=${encodeURIComponent(occ.id)}`,
+        actionLabel: isAi ? 'Review & Swap' : 'Review & Confirm',
+        occurrenceId: occ.id,
+        scheduleId: occ.schedule_id,
+        dedupeKey: `reminder:${occ.id}:${leadMinutes}`,
+        critical: urgent,
+        now,
+        webPushOverride,
+      });
+      if (inAppRes.dispatched) inAppReminderCount += 1;
+    }
+
+    if (nowMs < notifyMs) continue;
 
     if (occ.lifecycle_stage !== 'PENDING_CONFIRMATION') {
       const { created, job } = await scheduleStore.upsertAutomationJobIdempotent({
@@ -270,7 +416,7 @@ async function notifyDueConfirmations({ occurrences, now, userId, webPushOverrid
           {
             occurrence_id: occ.id,
             meal_type: occ.schedule?.meal_type || 'lunch',
-            food_name: food?.name || occ.cart_snapshot?.food_name || 'Scheduled Meal',
+            food_name: foodName,
             restaurant_name: food?.restaurant_name || occ.cart_snapshot?.restaurant_name || 'Partner Restaurant',
             scheduled_date: occ.scheduled_date,
             preferred_time: occ.schedule?.preferred_time || '13:00',
@@ -304,7 +450,7 @@ async function notifyDueConfirmations({ occurrences, now, userId, webPushOverrid
           {
             occurrence_id: occ.id,
             meal_type: occ.schedule?.meal_type || 'lunch',
-            food_name: food?.name || occ.cart_snapshot?.food_name || 'Scheduled Meal',
+            food_name: foodName,
             restaurant_name: food?.restaurant_name || occ.cart_snapshot?.restaurant_name || 'Partner Restaurant',
             scheduled_date: occ.scheduled_date,
             preferred_time: occ.schedule?.preferred_time || '13:00',
@@ -323,7 +469,8 @@ async function notifyDueConfirmations({ occurrences, now, userId, webPushOverrid
 
   return {
     in_app_sent: notifResult.sent,
-    in_app_expired: notifResult.expired,
+    in_app_expired: notifResult.expiredOccurrences,
+    in_app_reminders: inAppReminderCount,
     push_sent: pushSentCount,
     reminder_sent: reminderSentCount,
   };
@@ -375,6 +522,22 @@ async function expireMissedOccurrences({ occurrences, now, webPushOverride }) {
       },
       { webPushOverride }
     );
+
+    await dispatchNotification({
+      userId: occ.user_id,
+      category: 'missed',
+      severity: 'warning',
+      title: 'Confirmation Window Missed',
+      message: `${food?.name || occ.schedule_title_snapshot || 'Scheduled Meal'} (${occ.scheduled_date}) expired without confirmation. No order was placed.`,
+      actionUrl: '/history',
+      actionLabel: 'View History',
+      occurrenceId: occ.id,
+      scheduleId: occ.schedule_id,
+      dedupeKey: `missed:${occ.id}`,
+      critical: true,
+      now,
+      webPushOverride,
+    });
 
     await scheduleStore.upsertAutomationJobIdempotent({
       user_id: occ.user_id,
@@ -528,6 +691,7 @@ async function executeConfirmedOrders({
 export async function runAutomationCycle({
   now = new Date(),
   userId = null,
+  trigger = 'worker',
   webPushOverride = null,
   geminiClientOverride = null,
   forceExecutionError = false,
@@ -554,7 +718,6 @@ export async function runAutomationCycle({
       geminiClientOverride,
     });
 
-    // Refresh occurrences after preparation
     const postPrepOccs = await scheduleStore.listAllPendingOrConfirmedOccurrences();
     const targetPostPrep = userId
       ? postPrepOccs.filter((o) => o.user_id === userId)
@@ -573,6 +736,12 @@ export async function runAutomationCycle({
       webPushOverride,
     });
 
+    const alertsSent = await emitScheduleHealthAlerts({
+      now,
+      userId,
+      webPushOverride,
+    });
+
     const executed = await executeConfirmedOrders({
       occurrences: targetPostPrep,
       now,
@@ -580,39 +749,90 @@ export async function runAutomationCycle({
       forceExecutionError,
     });
 
+    const totalExpired =
+      expired + (Array.isArray(notify.in_app_expired) ? notify.in_app_expired.length : 0);
+
     const summary = {
       skipped: false,
+      trigger,
       ran_at: now.toISOString(),
       generated,
       prepared: prep.preparedCount,
       unavailable: prep.unavailableCount,
+      reminders_sent: notify.in_app_reminders || 0,
+      alerts_sent: alertsSent,
       notifications: notify,
-      expired,
+      expired: totalExpired,
       executed: executed.executedCount,
       execution_failed: executed.failedCount,
     };
+
     lastCycleSummary = summary;
+    lastRunAt = now.toISOString();
+    if (workerIntervalHandle) {
+      nextRunAt = new Date(Date.now() + workerIntervalMs).toISOString();
+    }
+
+    const hadActivity =
+      trigger === 'manual' ||
+      generated > 0 ||
+      prep.preparedCount > 0 ||
+      totalExpired > 0 ||
+      (notify.in_app_reminders || 0) > 0 ||
+      alertsSent > 0 ||
+      executed.executedCount > 0 ||
+      executed.failedCount > 0;
+
+    if (hadActivity) {
+      await scheduleStore.addAutomationLog({
+        user_id: userId,
+        event_type: trigger === 'manual' ? 'manual_check' : 'automation_tick',
+        status: executed.failedCount > 0 ? 'warning' : 'ok',
+        summary: `Prepared ${prep.preparedCount}, generated ${generated}, reminders ${notify.in_app_reminders || 0}, alerts ${alertsSent}, expired ${totalExpired}`,
+        details: {
+          generated,
+          prepared: prep.preparedCount,
+          unavailable: prep.unavailableCount,
+          reminders_sent: notify.in_app_reminders || 0,
+          alerts_sent: alertsSent,
+          expired: totalExpired,
+          executed: executed.executedCount,
+          execution_failed: executed.failedCount,
+        },
+        created_at: now.toISOString(),
+      });
+    }
+
     return summary;
   } finally {
     cycleInFlight = false;
   }
 }
 
+export const runAutomationTick = runAutomationCycle;
+
 export function getAutomationWorkerState() {
   return {
     running: Boolean(workerIntervalHandle),
+    interval_ms: workerIntervalMs,
     in_flight: cycleInFlight,
+    last_run_at: lastRunAt,
+    next_run_at: workerIntervalHandle ? nextRunAt : null,
     last_cycle: lastCycleSummary,
+    last_summary: lastCycleSummary,
   };
 }
 
 export function startAutomationWorker(intervalMs = 30000) {
   if (workerIntervalHandle) return workerIntervalHandle;
-  runAutomationCycle().catch((err) => {
+  workerIntervalMs = intervalMs;
+  nextRunAt = new Date(Date.now() + intervalMs).toISOString();
+  runAutomationCycle({ trigger: 'startup' }).catch((err) => {
     console.error('Initial automation cycle error:', err.message);
   });
   workerIntervalHandle = setInterval(() => {
-    runAutomationCycle().catch((err) => {
+    nextRunAt = new Date(Date.now() + workerIntervalMs).toISOString();
+    runAutomationCycle({ trigger: 'worker' }).catch((err) => {
       console.error('Automation worker cycle error:', err.message);
     });
   }, intervalMs);
@@ -626,5 +846,6 @@ export function stopAutomationWorker() {
   if (workerIntervalHandle) {
     clearInterval(workerIntervalHandle);
     workerIntervalHandle = null;
+    nextRunAt = null;
   }
 }

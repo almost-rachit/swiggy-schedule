@@ -4,7 +4,7 @@ import { scheduleStore } from '../db/scheduleStore.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   getAutomationWorkerState,
-  runAutomationCycle,
+  runAutomationTick,
 } from '../services/automationWorker.js';
 import { getLocalDatePartsInTimezone } from '../utils/timezone.js';
 
@@ -13,22 +13,33 @@ router.use(requireAuth);
 
 router.get('/status', async (req, res, next) => {
   try {
-    const [schedules, occurrences, jobs, subscriptions, catalogue] = await Promise.all([
-      scheduleStore.listSchedules(req.user.id, { dbClient: req.dbClient }),
-      scheduleStore.listUserOccurrences(req.user.id, { dbClient: req.dbClient }),
-      scheduleStore.listUserAutomationJobs(req.user.id, { limit: 25, dbClient: req.dbClient }),
-      scheduleStore.listUserPushSubscriptions(req.user.id, { activeOnly: true, dbClient: req.dbClient }),
-      scheduleStore.listCatalogue(),
-    ]);
+    const [schedules, occurrences, jobs, logs, unreadInbox, subscriptions, catalogue] =
+      await Promise.all([
+        scheduleStore.listSchedules(req.user.id, { dbClient: req.dbClient }),
+        scheduleStore.listUserOccurrences(req.user.id, { dbClient: req.dbClient }),
+        scheduleStore.listUserAutomationJobs(req.user.id, { limit: 25, dbClient: req.dbClient }),
+        scheduleStore.listAutomationLogs(req.user.id, { limit: 20, dbClient: req.dbClient }),
+        scheduleStore.listAppNotifications(req.user.id, {
+          limit: 200,
+          unreadOnly: true,
+          dbClient: req.dbClient,
+        }),
+        scheduleStore.listUserPushSubscriptions(req.user.id, {
+          activeOnly: true,
+          dbClient: req.dbClient,
+        }),
+        scheduleStore.listCatalogue(),
+      ]);
 
     const worker = getAutomationWorkerState();
     const now = new Date();
     const todayIst = getLocalDatePartsInTimezone(now, 'Asia/Kolkata').dateStr;
 
     const upcoming = occurrences
-      .filter((o) =>
-        ['pending_confirmation', 'confirmed', 'unavailable'].includes(o.status) &&
-        o.scheduled_date >= todayIst
+      .filter(
+        (o) =>
+          ['pending_confirmation', 'confirmed', 'unavailable'].includes(o.status) &&
+          o.scheduled_date >= todayIst
       )
       .sort((a, b) => {
         const dateCmp = a.scheduled_date.localeCompare(b.scheduled_date);
@@ -49,7 +60,8 @@ router.get('/status', async (req, res, next) => {
         meal_type: sched?.meal_type || 'lunch',
         selection_mode: sched?.selection_mode || 'fixed',
         food_name: food?.name || nextOccurrenceRaw.cart_snapshot?.food_name || null,
-        restaurant_name: food?.restaurant_name || nextOccurrenceRaw.cart_snapshot?.restaurant_name || null,
+        restaurant_name:
+          food?.restaurant_name || nextOccurrenceRaw.cart_snapshot?.restaurant_name || null,
       };
     }
 
@@ -58,7 +70,7 @@ router.get('/status', async (req, res, next) => {
     res.json({
       worker: {
         ...worker,
-        poll_interval_ms: 30000,
+        poll_interval_ms: worker.interval_ms || 30000,
         vapid_configured: env.vapid.configured,
       },
       push: {
@@ -68,6 +80,7 @@ router.get('/status', async (req, res, next) => {
       },
       active_schedules_count: schedules.filter((s) => s.active).length,
       total_schedules_count: schedules.length,
+      unread_notifications_count: unreadInbox.length,
       next_occurrence: nextOccurrence,
       next_processing_at:
         nextOccurrence?.prepare_at ||
@@ -76,6 +89,7 @@ router.get('/status', async (req, res, next) => {
       failed_jobs_count: failedJobs.length,
       failed_jobs: failedJobs,
       recent_jobs: jobs,
+      recent_logs: logs,
     });
   } catch (err) {
     next(err);
@@ -94,20 +108,24 @@ router.get('/jobs', async (req, res, next) => {
   }
 });
 
-router.post('/run', async (req, res, next) => {
+async function handleRunNow(req, res, next) {
   try {
     const now = req.body?.now ? new Date(req.body.now) : new Date();
     if (Number.isNaN(now.getTime())) {
       return res.status(400).json({ error: 'Invalid now timestamp' });
     }
-    const result = await runAutomationCycle({
+    const result = await runAutomationTick({
       now,
       userId: req.user.id,
+      trigger: 'manual',
     });
     res.json({ result });
   } catch (err) {
     next(err);
   }
-});
+}
+
+router.post('/run', handleRunNow);
+router.post('/run-now', handleRunNow);
 
 export default router;

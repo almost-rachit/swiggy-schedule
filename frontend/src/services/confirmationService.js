@@ -32,6 +32,15 @@ export async function approveAlternativeApi(id) {
   });
 }
 
+export async function regenerateOccurrenceApi(id, preferredFoodItemId = null) {
+  return apiRequest(`/confirmations/${id}/regenerate`, {
+    method: 'POST',
+    body: JSON.stringify(
+      preferredFoodItemId ? { preferred_food_item_id: preferredFoodItemId } : {}
+    ),
+  });
+}
+
 export async function fetchOrderHistoryApi() {
   return apiRequest('/orders/history');
 }

@@ -17,3 +17,10 @@ export async function requestAiRecommendationApi(payload) {
     body: JSON.stringify(payload),
   });
 }
+
+export async function submitAiFeedbackApi(payload) {
+  return apiRequest('/ai/feedback', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

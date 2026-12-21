@@ -10,6 +10,7 @@ import {
   pauseSchedule,
   resumeSchedule,
   skipDateForSchedule,
+  toggleAllSchedules,
   toggleSchedule,
   unskipDateForSchedule,
   updateSchedule,
@@ -19,6 +20,7 @@ const router = Router();
 router.use(requireAuth);
 
 router.get('/holidays', getHolidays);
+router.post('/toggle-all', toggleAllSchedules);
 router.get('/', getSchedules);
 router.post('/', createSchedule);
 router.put('/:id', updateSchedule);

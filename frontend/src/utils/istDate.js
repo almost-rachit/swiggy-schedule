@@ -146,6 +146,15 @@ export function formatReadableDate(dateStr) {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+export function formatShortIstDate(dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const month = new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+  return `${d} ${month} ${y}`;
+}
+
 export function getYearMonthFromDateStr(dateStr) {
   const [year, month] = dateStr.split('-').map(Number);
   return { year, month };
@@ -197,6 +206,92 @@ export function getMonthCalendarCells(year, month) {
     });
   }
   return cells;
+}
+
+export function formatTime12h(timeStr) {
+  if (!timeStr) return '';
+  const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return String(timeStr);
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  if (!Number.isFinite(hour24) || hour24 < 0 || hour24 > 23) return String(timeStr);
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+export function formatFriendlyDate(dateStr, now = new Date()) {
+  if (!dateStr) return '';
+  const todayStr = getTodayIstDateStr(now);
+  const tomorrowStr = addDaysToDateStr(todayStr, 1);
+  const yesterdayStr = addDaysToDateStr(todayStr, -1);
+
+  if (dateStr === todayStr) return 'Today';
+  if (dateStr === tomorrowStr) return 'Tomorrow';
+  if (dateStr === yesterdayStr) return 'Yesterday';
+
+  const parts = String(dateStr).split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return String(dateStr);
+  const [y, m, d] = parts;
+  return new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(y, m - 1, d)));
+}
+
+export function formatFriendlyMealTime(dateStr, timeStr, now = new Date()) {
+  const datePart = dateStr ? formatFriendlyDate(dateStr, now) : '';
+  const timePart = timeStr ? formatTime12h(timeStr) : '';
+  if (datePart && timePart) return `${datePart} · ${timePart}`;
+  return datePart || timePart || '';
+}
+
+export function formatFriendlyOrderTimestamp(iso, now = new Date()) {
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return String(iso);
+  const dateStr = getTodayIstDateStr(dt);
+  const datePart = formatFriendlyDate(dateStr, now);
+  const timePart = formatIstTime(iso).toUpperCase().replace(/\s+/g, ' ').trim();
+  return `${datePart} · ${timePart}`;
+}
+
+export function getIstHour(now = new Date()) {
+  const formatter = new Intl.DateTimeFormat('en-US', {
+    timeZone: IST_TZ,
+    hour: 'numeric',
+    hour12: false,
+  });
+  const raw = Number(formatter.format(now));
+  return Number.isFinite(raw) ? raw % 24 : 12;
+}
+
+export function getIstGreeting(now = new Date()) {
+  const hour = getIstHour(now);
+  if (hour >= 5 && hour < 12) {
+    return {
+      greeting: 'Good morning',
+      subtitle: 'Lunch is lined up and waiting for your okay.',
+    };
+  }
+  if (hour >= 12 && hour < 17) {
+    return {
+      greeting: 'Good afternoon',
+      subtitle: "Here's what's cooking for today and next up.",
+    };
+  }
+  if (hour >= 17 && hour < 22) {
+    return {
+      greeting: 'Good evening',
+      subtitle: "Dinner's sorted whenever you're ready.",
+    };
+  }
+  return {
+    greeting: 'Hey there',
+    subtitle: "Tomorrow's meals are ready whenever you are.",
+  };
 }
 
 export { WEEKDAY_MAP };

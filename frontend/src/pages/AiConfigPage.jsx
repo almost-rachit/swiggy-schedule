@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertCircle, Check, Plus, Sparkles, Utensils, X } from 'lucide-react';
+import { AlertCircle, Check, Plus, Sparkles, X } from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
-import { CUISINE_OPTIONS } from '../utils/constants.js';
+import {
+  CUISINE_OPTIONS,
+  DIETARY_OPTIONS,
+  SPICE_LEVEL_OPTIONS,
+} from '../utils/constants.js';
 import { requestAiRecommendationApi } from '../services/aiService.js';
+import AiRecommendationCard from '../components/AiRecommendationCard.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback.jsx';
 import Button from '../components/ui/Button.jsx';
 import { Card } from '../components/ui/Card.jsx';
@@ -17,11 +22,14 @@ export default function AiConfigPage() {
     preferencesError,
     refreshPreferences,
     updateAiPreferences,
+    submitMealFeedback,
+    getCatalogueItemById,
     showToast,
   } = useMealPlanner();
 
   const [dailyBudget, setDailyBudget] = useState(aiPreferences.dailyBudget);
   const [dietaryType, setDietaryType] = useState(aiPreferences.dietaryType);
+  const [spiceLevel, setSpiceLevel] = useState(aiPreferences.spiceLevel || 'medium');
   const [preferredCuisines, setPreferredCuisines] = useState(aiPreferences.preferredCuisines);
   const [dislikedItems, setDislikedItems] = useState(aiPreferences.dislikedItems);
   const [mealType, setMealType] = useState(aiPreferences.mealType);
@@ -34,10 +42,12 @@ export default function AiConfigPage() {
   const [recLoading, setRecLoading] = useState(false);
   const [recError, setRecError] = useState('');
   const [recommendation, setRecommendation] = useState(null);
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
 
   useEffect(() => {
     setDailyBudget(aiPreferences.dailyBudget);
     setDietaryType(aiPreferences.dietaryType);
+    setSpiceLevel(aiPreferences.spiceLevel || 'medium');
     setPreferredCuisines(aiPreferences.preferredCuisines);
     setDislikedItems(aiPreferences.dislikedItems);
     setMealType(aiPreferences.mealType);
@@ -78,6 +88,7 @@ export default function AiConfigPage() {
       await updateAiPreferences({
         dailyBudget: parsedBudget,
         dietaryType,
+        spiceLevel,
         preferredCuisines,
         dislikedItems,
         mealType,
@@ -105,6 +116,7 @@ export default function AiConfigPage() {
       const res = await requestAiRecommendationApi({
         daily_budget: parsedBudget,
         dietary_type: dietaryType,
+        spice_level: spiceLevel,
         preferred_cuisines: preferredCuisines,
         disliked_items: dislikedItems,
         meal_type: mealType,
@@ -123,7 +135,7 @@ export default function AiConfigPage() {
 
   if (preferencesLoading) {
     return (
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
+      <main className="w-full min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
         <LoadingState message="Loading your AI food preferences..." />
       </main>
     );
@@ -131,7 +143,7 @@ export default function AiConfigPage() {
 
   if (preferencesError) {
     return (
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
+      <main className="w-full min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
         <ErrorState
           title="Could not load AI preferences"
           description={preferencesError}
@@ -142,13 +154,11 @@ export default function AiConfigPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
-      <div className="mb-6">
-        <div className="savor-eyebrow">Smart Meal Preferences</div>
-        <h1 className="mt-1 savor-page-title">AI Food Configuration</h1>
-        <p className="mt-1 text-xs text-savor-secondary sm:text-sm">
-          Configure your daily budget (including delivery &amp; platform fees), dietary rules,
-          cuisines, and variety preferences. Gemini recommends only verified catalogue meals.
+    <main className="w-full min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
+      <div>
+        <h1 className="savor-page-title">Food Preferences</h1>
+        <p className="mt-1 text-sm text-savor-secondary">
+          Tell us your budget, food vibe, and anything you&apos;d rather skip.
         </p>
       </div>
 
@@ -176,7 +186,7 @@ export default function AiConfigPage() {
                 htmlFor="budget-slider"
                 className="text-xs font-semibold uppercase tracking-wide text-savor-secondary"
               >
-                Daily Total Budget (incl. fees)
+                Per-meal budget (incl. delivery)
               </label>
               <span className="text-lg font-bold tabular-nums text-savor-primary">
                 ₹
@@ -227,10 +237,10 @@ export default function AiConfigPage() {
                   key={preset}
                   type="button"
                   onClick={() => setDailyBudget(preset)}
-                  className={`rounded-savor-sm px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
+                  className={`rounded-savor-sm border px-3 py-1.5 text-xs font-semibold tabular-nums transition-colors ${
                     Number(dailyBudget) === preset
-                      ? 'bg-savor-primary text-savor-inverse'
-                      : 'bg-savor-mutedBg text-savor-secondary hover:bg-savor-hover hover:text-savor-fg'
+                      ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                      : 'border-transparent bg-savor-mutedBg text-savor-secondary hover:bg-savor-hover hover:text-savor-fg'
                   }`}
                 >
                   ₹{preset.toLocaleString('en-IN')}
@@ -243,19 +253,16 @@ export default function AiConfigPage() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-                Dietary Preference
+                What do you eat?
               </span>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  { id: 'veg', label: 'Veg' },
-                  { id: 'non_veg', label: 'Non-Veg' },
-                  { id: 'any', label: 'Any' },
-                ].map((opt) => (
+              <div className="flex flex-wrap gap-2">
+                {DIETARY_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={dietaryType === opt.id}
                     onClick={() => setDietaryType(opt.id)}
-                    className={`h-10 rounded-savor-sm border text-xs font-semibold transition-colors ${
+                    className={`h-9 rounded-savor-sm border px-3 text-xs font-semibold transition-colors ${
                       dietaryType === opt.id
                         ? 'border-savor-primary bg-savor-activeBg text-savor-activeFg'
                         : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
@@ -276,6 +283,7 @@ export default function AiConfigPage() {
                   <button
                     key={m}
                     type="button"
+                    aria-pressed={mealType === m}
                     onClick={() => setMealType(m)}
                     className={`h-10 rounded-savor-sm border text-xs font-semibold capitalize transition-colors ${
                       mealType === m
@@ -290,10 +298,35 @@ export default function AiConfigPage() {
             </div>
           </div>
 
+          {/* Spice Level */}
+          <div>
+            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+              Spice comfort
+            </span>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {SPICE_LEVEL_OPTIONS.map((sp) => (
+                <button
+                  key={sp.id}
+                  type="button"
+                  aria-pressed={spiceLevel === sp.id}
+                  onClick={() => setSpiceLevel(sp.id)}
+                  className={`rounded-savor-sm border p-3 text-left transition-colors ${
+                    spiceLevel === sp.id
+                      ? 'border-savor-primary bg-savor-activeBg'
+                      : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-savor-fg">{sp.label}</div>
+                  <div className="mt-0.5 text-xs text-savor-secondary">{sp.desc}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Preferred Cuisines */}
           <div>
             <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-              Preferred Cuisines
+              Cuisines you crave
             </span>
             <div className="flex flex-wrap gap-2">
               {CUISINE_OPTIONS.map((cuisine) => {
@@ -319,7 +352,7 @@ export default function AiConfigPage() {
           {/* Variety Preference */}
           <div>
             <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-              Food Variety Preference
+              How often to mix it up
             </span>
             <div className="grid gap-2 sm:grid-cols-3">
               {[
@@ -347,7 +380,7 @@ export default function AiConfigPage() {
           {/* Disliked Items */}
           <div>
             <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-              Disliked Food Items
+              Anything to skip
             </span>
             <div className="flex gap-2">
               <TextInput
@@ -380,6 +413,30 @@ export default function AiConfigPage() {
                   </button>
                 </Badge>
               ))}
+              {(aiPreferences.dislikedFoodIds || []).map((foodId) => {
+                const food = getCatalogueItemById(foodId);
+                return (
+                  <Badge key={foodId} tone="warning" className="gap-1.5 pr-1.5">
+                    <span>Avoided dish: {food?.name || foodId}</span>
+                    <button
+                      type="button"
+                      disabled={feedbackBusy}
+                      onClick={async () => {
+                        setFeedbackBusy(true);
+                        try {
+                          await submitMealFeedback({ foodItemId: foodId, action: 'clear' });
+                        } finally {
+                          setFeedbackBusy(false);
+                        }
+                      }}
+                      aria-label={`Un-avoid ${food?.name || foodId}`}
+                      className="rounded-full p-0.5 hover:bg-savor-warningBorder/40"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </Badge>
+                );
+              })}
             </div>
           </div>
 
@@ -398,7 +455,7 @@ export default function AiConfigPage() {
                 className="border-savor-aiBorder bg-savor-aiBg text-savor-aiFg hover:bg-savor-aiBorder/40"
               >
                 {!recLoading && <Sparkles className="h-4 w-4" aria-hidden="true" />}
-                Get AI Recommendation
+                Get a meal idea
               </Button>
               <Button type="submit" loading={saving}>
                 {!saving && <Check className="h-4 w-4" aria-hidden="true" />}
@@ -413,11 +470,11 @@ export default function AiConfigPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2 text-xs font-semibold uppercase tracking-wider text-savor-aiFg">
               <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>AI Meal Recommendation</span>
+              <span>Try a meal pick</span>
             </div>
             {recommendation?.source && (
               <Badge tone="neutral">
-                {recommendation.source === 'gemini_api' ? 'Gemini AI' : 'Validated Engine'}
+                {recommendation.source === 'gemini_api' ? 'Smart AI' : 'Fresh pick'}
               </Badge>
             )}
           </div>
@@ -432,71 +489,48 @@ export default function AiConfigPage() {
             />
           ) : !recommendation ? (
             <EmptyState
-              title="Test your AI preferences"
-              description="Click 'Get AI Recommendation' to see a validated meal pick with full price breakdown."
-              actionLabel="Get AI Recommendation"
+              title="Preview your taste profile"
+              description="Tap below to see a dish picked around your budget and preferences."
+              actionLabel="Get a meal idea"
               onAction={handleFetchRecommendation}
             />
-          ) : recommendation.fallback || !recommendation.recommended ? (
-            <div className="rounded-savor-sm border border-savor-warningBorder bg-savor-warningBg p-4 text-xs text-savor-warningFg">
-              <div className="font-bold">No Eligible Meal Found</div>
-              <p className="mt-1 leading-relaxed">{recommendation.explanation}</p>
-            </div>
           ) : (
-            <div className="space-y-4">
-              <div className="rounded-savor-sm border border-savor-aiBorder bg-savor-aiBg p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <Badge
-                      tone={recommendation.food_item.dietary_type === 'veg' ? 'ai' : 'error'}
-                      className="bg-savor-surface uppercase"
-                    >
-                      {recommendation.food_item.dietary_type === 'veg' ? 'Veg' : 'Non-Veg'}
-                    </Badge>
-                    <h2 className="mt-2 text-base font-bold text-savor-fg">
-                      {recommendation.food_item.name}
-                    </h2>
-                    <div className="mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-savor-secondary">
-                      <Utensils className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-                      {recommendation.food_item.restaurant_name}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Price & Fee Breakdown */}
-                <dl className="mt-4 space-y-1.5 border-t border-savor-aiBorder pt-3 text-xs tabular-nums">
-                  <div className="flex justify-between">
-                    <dt className="text-savor-secondary">Item Price</dt>
-                    <dd className="font-semibold text-savor-fg">
-                      ₹{recommendation.pricing.item_price}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-savor-secondary">Delivery Fee</dt>
-                    <dd className="font-semibold text-savor-fg">
-                      ₹{recommendation.pricing.delivery_fee}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-savor-secondary">Platform Fee</dt>
-                    <dd className="font-semibold text-savor-fg">
-                      ₹{recommendation.pricing.platform_fee}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between border-t border-savor-aiBorder pt-1.5 text-sm font-bold">
-                    <dt className="text-savor-fg">Total Payable</dt>
-                    <dd className="text-savor-primary">₹{recommendation.pricing.total_payable}</dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="rounded-savor-sm border border-savor-border bg-savor-subtle p-3.5 text-xs">
-                <div className="font-semibold text-savor-fg">Why this meal was selected</div>
-                <p className="mt-1 leading-relaxed text-savor-secondary">
-                  {recommendation.explanation}
-                </p>
-              </div>
-            </div>
+            <AiRecommendationCard
+              foodItem={recommendation.food_item}
+              pricing={recommendation.pricing}
+              budgetCap={Number(dailyBudget) || aiPreferences.dailyBudget}
+              explanation={recommendation.explanation}
+              reasons={recommendation.reasons}
+              source={recommendation.source}
+              status="pending_confirmation"
+              isLiked={(aiPreferences.likedFoodIds || []).includes(
+                recommendation.food_item?.id
+              )}
+              isDisliked={(aiPreferences.dislikedFoodIds || []).includes(
+                recommendation.food_item?.id
+              )}
+              onSwap={handleFetchRecommendation}
+              swapping={recLoading}
+              feedbackBusy={feedbackBusy}
+              onFeedback={
+                recommendation.food_item?.id
+                  ? async (action) => {
+                      setFeedbackBusy(true);
+                      try {
+                        await submitMealFeedback({
+                          foodItemId: recommendation.food_item.id,
+                          action,
+                        });
+                        if (action === 'dislike') {
+                          await handleFetchRecommendation();
+                        }
+                      } finally {
+                        setFeedbackBusy(false);
+                      }
+                    }
+                  : null
+              }
+            />
           )}
         </Card>
       </div>

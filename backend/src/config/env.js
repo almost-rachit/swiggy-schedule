@@ -28,10 +28,32 @@ const hasVapidKeys =
   !vapidPublicKey.includes('your-vapid') &&
   !vapidPrivateKey.includes('your-vapid');
 
+const DEFAULT_DEV_ORIGINS = [
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+];
+
+const rawAllowedOrigins = process.env.ALLOWED_ORIGINS || process.env.FRONTEND_URL || '';
+const parsedOrigins = rawAllowedOrigins
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+const nodeEnv = process.env.NODE_ENV || 'development';
+const allowedOrigins = Array.from(
+  new Set(
+    nodeEnv === 'production'
+      ? parsedOrigins
+      : [...parsedOrigins, ...DEFAULT_DEV_ORIGINS]
+  )
+);
+
 export const env = {
   port: Number(process.env.PORT || 4000),
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
+  allowedOrigins,
   isDemoMode,
   supabase: {
     url: supabaseUrl,
@@ -42,6 +64,7 @@ export const env = {
   gemini: {
     apiKey: hasGeminiKey ? geminiApiKey : '',
     model: process.env.GEMINI_MODEL || 'gemini-4-hydrogen',
+    timeoutMs: Number(process.env.GEMINI_TIMEOUT_MS || 8000),
     configured: hasGeminiKey,
   },
   vapid: {

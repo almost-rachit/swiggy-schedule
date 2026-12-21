@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   approveAlternative,
   confirmOccurrence,
   listConfirmationsForUser,
+  regenerateAiOccurrence,
   skipOccurrence,
   unskipOccurrence,
 } from '../services/confirmationService.js';
@@ -22,8 +24,11 @@ router.get('/', async (req, res, next) => {
 
 router.post('/:id/confirm', async (req, res, next) => {
   try {
+    // Strictly server-authoritative pricing; ignore any client-supplied price/total/status.
+    const forceExecutionError =
+      env.nodeEnv !== 'production' && Boolean(req.body?.forceExecutionError);
     const result = await confirmOccurrence(req.user.id, req.params.id, {
-      forceExecutionError: Boolean(req.body?.forceExecutionError),
+      forceExecutionError,
     });
     res.json(result);
   } catch (err) {
@@ -52,6 +57,22 @@ router.post('/:id/unskip', async (req, res, next) => {
 router.post('/:id/approve-alternative', async (req, res, next) => {
   try {
     const result = await approveAlternative(req.user.id, req.params.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/regenerate', async (req, res, next) => {
+  try {
+    const preferredFoodItemId =
+      typeof req.body?.preferred_food_item_id === 'string' &&
+      req.body.preferred_food_item_id.trim()
+        ? req.body.preferred_food_item_id.trim()
+        : null;
+    const result = await regenerateAiOccurrence(req.user.id, req.params.id, {
+      preferredFoodItemId,
+    });
     res.json(result);
   } catch (err) {
     next(err);

@@ -1,14 +1,14 @@
 import React, { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, LogIn, Sparkles, Utensils } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { markWelcomeSeen } from '../utils/welcome.js';
 import Button from '../components/ui/Button.jsx';
 import { Card } from '../components/ui/Card.jsx';
 import { FieldLabel, TextInput } from '../components/ui/Input.jsx';
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const location = useLocation();
   const { login, demoLogin, isDemoMode } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -16,15 +16,14 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const from = location.state?.from?.pathname || '/';
-
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
     setSubmitting(true);
     try {
       await login(email.trim(), password);
-      navigate(from, { replace: true });
+      markWelcomeSeen();
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid email or password');
     } finally {
@@ -37,7 +36,8 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       await demoLogin();
-      navigate(from, { replace: true });
+      markWelcomeSeen();
+      navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'Demo login failed');
     } finally {
@@ -46,8 +46,13 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-savor-bg px-4 py-10">
-      <Card className="w-full max-w-md p-6 sm:p-8">
+    <main className="relative flex min-h-screen items-center justify-center overflow-x-clip bg-savor-bg px-4 py-10">
+      <div className="savor-ambient-layer" aria-hidden="true">
+        <div className="savor-dot-matrix" />
+        <div className="savor-ambient-orb savor-ambient-orb--primary" />
+        <div className="savor-ambient-orb savor-ambient-orb--secondary" />
+      </div>
+      <Card className="savor-route-enter relative z-[1] w-full max-w-md p-6 sm:p-8">
         <div className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-savor-fg">
           <span className="grid h-8 w-8 place-items-center rounded-savor-sm bg-savor-primary text-savor-inverse">
             <Utensils className="h-[18px] w-[18px]" aria-hidden="true" />

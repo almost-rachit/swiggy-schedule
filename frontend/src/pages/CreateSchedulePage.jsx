@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
@@ -7,34 +7,38 @@ import {
   CalendarCheck,
   CalendarOff,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Info,
   Smartphone,
   Sparkles,
   UtensilsCrossed,
+  Wand2,
 } from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
-import { PLATFORM_FEE, WEEKDAYS } from '../utils/constants.js';
-import { getTodayIstDateStr } from '../utils/istDate.js';
+import {
+  DIETARY_OPTIONS,
+  PLATFORM_FEE,
+  SPICE_LEVEL_OPTIONS,
+  WEEKDAYS,
+} from '../utils/constants.js';
+import { formatTime12h, getTodayIstDateStr } from '../utils/istDate.js';
 import {
   computeSchedulePreview,
   detectFrontendScheduleConflicts,
+  findNextFreeSlot,
   isTimeInMealWindow,
   MEAL_TIME_BOUNDS,
+  pickSmartInitialSlot,
 } from '../utils/schedulePreview.js';
 import { ErrorState, LoadingState } from '../components/StateFeedback.jsx';
 import Button, { buttonClasses } from '../components/ui/Button.jsx';
 import { Card, SubtleCard } from '../components/ui/Card.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
+import DishPhoto from '../components/ui/DishPhoto.jsx';
+import FoodTypeBadge from '../components/ui/FoodTypeBadge.jsx';
 import { FieldLabel, SelectInput, TextInput } from '../components/ui/Input.jsx';
-
-const TIMEZONES = [
-  { id: 'Asia/Kolkata', label: 'IST (Asia/Kolkata)' },
-  { id: 'Asia/Singapore', label: 'SGT (Asia/Singapore)' },
-  { id: 'UTC', label: 'UTC' },
-  { id: 'Europe/London', label: 'GMT/BST (Europe/London)' },
-  { id: 'America/New_York', label: 'EST/EDT (America/New_York)' },
-];
 
 // Mon -> Sun display order for weekday chips
 const ORDERED_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0].map((id) =>
@@ -42,11 +46,22 @@ const ORDERED_WEEKDAYS = [1, 2, 3, 4, 5, 6, 0].map((id) =>
 );
 
 const WEEKDAY_PRESETS = [
-  { id: 'weekdays', label: 'Weekdays (Mon–Fri)', days: [1, 2, 3, 4, 5] },
-  { id: 'weekends', label: 'Weekends (Sat–Sun)', days: [0, 6] },
-  { id: 'everyday', label: 'Every Day (Mon–Sun)', days: [0, 1, 2, 3, 4, 5, 6] },
+  { id: 'weekdays', label: 'Weekdays', days: [1, 2, 3, 4, 5] },
+  { id: 'weekends', label: 'Weekends', days: [0, 6] },
+  { id: 'everyday', label: 'Every Day', days: [0, 1, 2, 3, 4, 5, 6] },
   { id: 'mwf', label: 'MWF', days: [1, 3, 5] },
 ];
+
+const SHORT_DATE_MONTHS = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+function formatShortDate(dateStr) {
+  const parts = String(dateStr || '').split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return dateStr;
+  return `${SHORT_DATE_MONTHS[parts[1] - 1]} ${parts[2]}`;
+}
 
 function sameDaySet(a = [], b = []) {
   if (a.length !== b.length) return false;
@@ -59,6 +74,7 @@ export default function CreateSchedulePage() {
   const [searchParams] = useSearchParams();
   const editId = searchParams.get('edit');
   const duplicateId = searchParams.get('duplicate');
+  const preselectedDishId = searchParams.get('dish');
   const preselectedWeekdayParam = searchParams.get('weekday');
   const preselectedDateParam = searchParams.get('date');
 
@@ -79,15 +95,20 @@ export default function CreateSchedulePage() {
     catalogueError,
     refreshCatalogue,
     aiPreferences,
+    updateAiPreferences,
     showToast,
   } = useMealPlanner();
+
+  const [quickPrefSaving, setQuickPrefSaving] = useState(false);
+  const [showAllPreviewDates, setShowAllPreviewDates] = useState(false);
+  const smartInitAppliedRef = useRef(false);
 
   const sourceId = editId || duplicateId;
   const sourceSchedule = sourceId ? schedules.find((s) => s.id === sourceId) : null;
   const isEditing = Boolean(editId);
   const isDuplicating = Boolean(!editId && duplicateId);
 
-  const [title, setTitle] = useState('Weekday Hostel Lunch');
+  const [title, setTitle] = useState('');
   const [mealType, setMealType] = useState('lunch');
   const [preferredTime, setPreferredTime] = useState('13:00');
   const [startDate, setStartDate] = useState(() => preselectedDateParam || todayIst);
@@ -103,6 +124,7 @@ export default function CreateSchedulePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  // Populate Edit / Duplicate fields OR pick a calm conflict-free default slot on fresh Create load
   useEffect(() => {
     if (sourceSchedule) {
       setTitle(
@@ -119,11 +141,7 @@ export default function CreateSchedulePage() {
       );
       const hasEnd = Boolean(sourceSchedule.endDate);
       setNoEndDate(!hasEnd);
-      setEndDate(
-        isDuplicating
-          ? ''
-          : sourceSchedule.endDate || ''
-      );
+      setEndDate(isDuplicating ? '' : sourceSchedule.endDate || '');
       setWeekdays(sourceSchedule.weekdays || [1, 2, 3, 4, 5]);
       setSelectionMode(sourceSchedule.selectionMode || 'fixed');
       setAiBudgetInput(
@@ -131,36 +149,56 @@ export default function CreateSchedulePage() {
       );
       setPaymentMethod(sourceSchedule.paymentMethod || 'upi');
       setTimezone(sourceSchedule.timezone || 'Asia/Kolkata');
-      setSkippedDates(
-        isDuplicating ? [] : sourceSchedule.skippedDates || []
-      );
+      setSkippedDates(isDuplicating ? [] : sourceSchedule.skippedDates || []);
       if (sourceSchedule.fixedFoodId) {
         setSelectedFixedFoodId(sourceSchedule.fixedFoodId);
-        const matched = getCatalogueItemById(sourceSchedule.fixedFoodId);
-        if (matched?.restaurantName) {
-          setRestaurantFilter('all');
-        }
+        setRestaurantFilter('all');
       }
-    } else if (!sourceId) {
-      if (preselectedWeekdayParam !== null) {
-        const wd = Number(preselectedWeekdayParam);
-        if (Number.isInteger(wd) && wd >= 0 && wd <= 6) {
-          setWeekdays([wd]);
-        }
-      }
-      if (preselectedDateParam && preselectedDateParam >= todayIst) {
-        setStartDate(preselectedDateParam);
+      return;
+    }
+
+    if (sourceId || schedulesLoading || smartInitAppliedRef.current) return;
+
+    smartInitAppliedRef.current = true;
+    const validPreselectedDate =
+      preselectedDateParam && preselectedDateParam >= todayIst
+        ? preselectedDateParam
+        : todayIst;
+    if (preselectedDateParam && preselectedDateParam >= todayIst) {
+      setStartDate(preselectedDateParam);
+    }
+
+    let weekdaysOverride = null;
+    if (preselectedWeekdayParam !== null) {
+      const wd = Number(preselectedWeekdayParam);
+      if (Number.isInteger(wd) && wd >= 0 && wd <= 6) {
+        weekdaysOverride = [wd];
       }
     }
+
+    if (preselectedDishId) {
+      setSelectedFixedFoodId(preselectedDishId);
+      setSelectionMode('fixed');
+    }
+
+    const smartSlot = pickSmartInitialSlot(schedules, {
+      startDate: validPreselectedDate,
+      weekdaysOverride,
+    });
+    setMealType(smartSlot.mealType);
+    setPreferredTime(smartSlot.preferredTime);
+    setWeekdays(smartSlot.weekdays);
   }, [
     sourceId,
     sourceSchedule,
     isDuplicating,
+    schedules,
+    schedulesLoading,
+    preselectedDishId,
     preselectedWeekdayParam,
     preselectedDateParam,
     todayIst,
     setSelectedFixedFoodId,
-    getCatalogueItemById,
   ]);
 
   const restaurants = useMemo(() => {
@@ -226,6 +264,7 @@ export default function CreateSchedulePage() {
         perMealPrice,
         skippedDates,
         occurrences: isEditing ? sourceSchedule?.upcomingOccurrences || [] : [],
+        previewLimit: 8,
       }),
     [
       startDate,
@@ -267,6 +306,40 @@ export default function CreateSchedulePage() {
     ]
   );
 
+  const nextFreeSlot = useMemo(() => {
+    if (conflicts.length === 0) return null;
+    return findNextFreeSlot(
+      {
+        id: isEditing ? sourceSchedule?.id : null,
+        mealType,
+        preferredTime,
+        weekdays,
+        startDate,
+        endDate,
+        noEndDate,
+      },
+      schedules
+    );
+  }, [
+    conflicts.length,
+    isEditing,
+    sourceSchedule,
+    mealType,
+    preferredTime,
+    weekdays,
+    startDate,
+    endDate,
+    noEndDate,
+    schedules,
+  ]);
+
+  const conflictRuleText = useMemo(() => {
+    const hasProximity = conflicts.some((c) => c.type === 'lunch_dinner_overlap');
+    return hasProximity
+      ? 'Keep schedules at least 60 min apart (2 hrs between Lunch and Dinner).'
+      : 'Schedules need to be at least 60 minutes apart.';
+  }, [conflicts]);
+
   const mealTimeWarning = !isTimeInMealWindow(mealType, preferredTime);
   const dateRangeInvalid = Boolean(!noEndDate && endDate && startDate && endDate < startDate);
   const zeroOccurrencesInRange = Boolean(
@@ -283,11 +356,23 @@ export default function CreateSchedulePage() {
         ? prev.filter((d) => d !== dayId)
         : [...prev, dayId].sort((a, b) => a - b)
     );
+    setError('');
   }
 
   function applyPreset(days) {
     setWeekdays([...days].sort((a, b) => a - b));
     setError('');
+  }
+
+  function applyNextFreeSlot() {
+    if (!nextFreeSlot) return;
+    setMealType(nextFreeSlot.mealType);
+    setPreferredTime(nextFreeSlot.preferredTime);
+    setError('');
+    showToast(
+      `Moved to next free slot: ${nextFreeSlot.mealType} at ${nextFreeSlot.preferredTime} IST`,
+      'info'
+    );
   }
 
   function toggleSkipPreviewDate(dateStr) {
@@ -337,7 +422,7 @@ export default function CreateSchedulePage() {
       return;
     }
     if (conflicts.length > 0) {
-      setError(conflicts[0].message);
+      setError(`${conflicts[0].message}. ${conflictRuleText}`);
       return;
     }
     if (selectionMode === 'fixed') {
@@ -351,11 +436,14 @@ export default function CreateSchedulePage() {
       }
       if (!selectedFood.available) {
         setError(
-          `"${selectedFood.name}" is currently unavailable in the live catalogue. Please choose an available dish.`
+          `"${selectedFood.name}" is currently unavailable. Please choose another dish.`
         );
         return;
       }
-    } else if (aiBudgetInput !== '' && (!Number.isFinite(Number(aiBudgetInput)) || Number(aiBudgetInput) < 50)) {
+    } else if (
+      aiBudgetInput !== '' &&
+      (!Number.isFinite(Number(aiBudgetInput)) || Number(aiBudgetInput) < 50)
+    ) {
       setError('Custom AI meal budget must be at least ₹50.');
       return;
     }
@@ -399,9 +487,17 @@ export default function CreateSchedulePage() {
     .map((d) => d.short)
     .join(', ');
 
+  const visiblePreviewDates = showAllPreviewDates
+    ? preview.upcomingDates
+    : preview.upcomingDates.slice(0, 3);
+  const hiddenDatesCount = Math.max(0, preview.upcomingDates.length - 3);
+
+  const previewTitle =
+    title.trim() || `New ${mealType === 'dinner' ? 'Dinner' : 'Lunch'} Schedule`;
+
   if (sourceId && schedulesLoading) {
     return (
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
+      <main className="w-full min-w-0 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
         <LoadingState message="Loading schedule details..." />
       </main>
     );
@@ -409,7 +505,7 @@ export default function CreateSchedulePage() {
 
   if (sourceId && schedulesError) {
     return (
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
+      <main className="w-full min-w-0 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
         <ErrorState
           title="Could not load schedule"
           description={schedulesError}
@@ -421,7 +517,7 @@ export default function CreateSchedulePage() {
 
   if (sourceId && !sourceSchedule) {
     return (
-      <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
+      <main className="w-full min-w-0 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
         <ErrorState
           title="Schedule not found"
           description="This meal schedule may have been deleted."
@@ -432,181 +528,254 @@ export default function CreateSchedulePage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
-      <div className="mb-6">
-        <div className="savor-eyebrow">
+    <main className="w-full min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
+      <div>
+        <h1 className="savor-page-title">
           {isEditing
-            ? 'Edit Plan'
+            ? 'Edit Schedule'
             : isDuplicating
-            ? 'Duplicate Plan'
-            : 'Schedule Builder'}
-        </div>
-        <h1 className="mt-1 savor-page-title">
-          {isEditing
-            ? 'Edit Meal Schedule'
-            : isDuplicating
-            ? 'Duplicate Meal Schedule'
-            : 'Create Meal Schedule'}
+            ? 'Duplicate Schedule'
+            : 'New Schedule'}
         </h1>
-        <p className="mt-1 text-xs text-savor-secondary sm:text-sm">
-          Configure meal timing, date bounds, recurring weekdays, and Fixed or AI Food mode with a
-          live IST preview.
+        <p className="mt-1 text-sm text-savor-secondary">
+          Pick timing, days, and a meal mode.
         </p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card as="form" onSubmit={handleSave} className="space-y-6 p-6 lg:col-span-2">
+      {/* Spacious 2-column layout (global right rail hidden on this route) */}
+      <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(290px,1fr)] lg:items-start xl:grid-cols-[minmax(0,1fr)_360px]">
+        <Card as="form" onSubmit={handleSave} className="min-w-0 space-y-7 p-5 sm:p-6">
           {error && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-savor-sm border border-savor-errorBorder bg-savor-errorBg px-4 py-3 text-xs font-medium text-savor-errorFg"
+              className="flex items-start gap-2.5 rounded-savor-sm border border-savor-errorBorder bg-savor-errorBg px-4 py-3 text-xs font-medium text-savor-errorFg"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Live Conflict Banner */}
+          {/* Calm, Actionable Conflict Card (only rendered when a real overlap exists) */}
           {conflicts.length > 0 && (
             <div
               role="alert"
-              className="space-y-1.5 rounded-savor-sm border border-savor-errorBorder bg-savor-errorBg px-4 py-3 text-xs text-savor-errorFg"
+              data-testid="conflict-card"
+              className="space-y-3 rounded-savor border border-savor-warningBorder bg-savor-warningBg p-4 text-xs text-savor-warningFg"
             >
-              <div className="flex items-center gap-2 font-bold">
-                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Schedule Conflict Detected</span>
-              </div>
-              <ul className="list-disc space-y-1 pl-5">
-                {conflicts.map((c, idx) => (
-                  <li key={`${c.conflictingScheduleId}-${idx}`}>{c.message}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* Schedule Name */}
-          <div>
-            <FieldLabel htmlFor="schedule-title">Schedule Name</FieldLabel>
-            <TextInput
-              id="schedule-title"
-              type="text"
-              required
-              maxLength={80}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Weekday Office Lunch"
-            />
-          </div>
-
-          {/* Meal Type, Delivery Time & Timezone */}
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-                Meal Type
-              </span>
-              <div className="grid grid-cols-2 gap-2">
-                {['lunch', 'dinner'].map((type) => (
-                  <button
-                    key={type}
-                    type="button"
-                    onClick={() => {
-                      setMealType(type);
-                      if (!isEditing) {
-                        setPreferredTime(MEAL_TIME_BOUNDS[type].defaultTime);
-                      }
-                    }}
-                    className={`h-10 rounded-savor-sm border text-sm font-semibold capitalize transition-colors ${
-                      mealType === type
-                        ? 'border-savor-primary bg-savor-activeBg text-savor-activeFg'
-                        : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
-                    }`}
-                  >
-                    {type}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="preferred-time">Delivery Time (IST)</FieldLabel>
-              <TextInput
-                id="preferred-time"
-                type="time"
-                value={preferredTime}
-                onChange={(e) => setPreferredTime(e.target.value)}
-                className="tabular-nums"
-              />
-              <p className="mt-1 text-xs text-savor-muted tabular-nums">
-                Recommended: {MEAL_TIME_BOUNDS[mealType]?.recommended}
-              </p>
-            </div>
-
-            <div>
-              <FieldLabel htmlFor="schedule-timezone">Timezone</FieldLabel>
-              <SelectInput
-                id="schedule-timezone"
-                value={timezone}
-                onChange={(e) => setTimezone(e.target.value)}
-              >
-                {TIMEZONES.map((tz) => (
-                  <option key={tz.id} value={tz.id}>
-                    {tz.label}
-                  </option>
-                ))}
-              </SelectInput>
-            </div>
-          </div>
-
-          {mealTimeWarning && (
-            <div className="flex items-start gap-2 rounded-savor-sm border border-savor-warningBorder bg-savor-warningBg px-3.5 py-2.5 text-xs text-savor-warningFg">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span>
-                {preferredTime} is outside the typical {mealType} window (
-                {MEAL_TIME_BOUNDS[mealType].recommended}). Double-check that your meal type and
-                delivery time match.
-              </span>
-            </div>
-          )}
-
-          {/* Date Range & Ongoing Toggle */}
-          <div className="rounded-savor-sm border border-savor-border bg-savor-subtle p-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <FieldLabel htmlFor="schedule-start-date">Start Date (IST)</FieldLabel>
-                <TextInput
-                  id="schedule-start-date"
-                  type="date"
-                  min={isEditing ? undefined : todayIst}
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="tabular-nums"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1.5 flex items-center justify-between gap-2">
-                  <FieldLabel htmlFor="schedule-end-date" className="mb-0">
-                    End Date
-                  </FieldLabel>
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-savor-fg">
-                    <input
-                      type="checkbox"
-                      checked={noEndDate}
-                      onChange={(e) => {
-                        setNoEndDate(e.target.checked);
-                        if (e.target.checked) setEndDate('');
-                      }}
-                      className="h-4 w-4 rounded accent-savor-primary"
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-0.5">
+                  <div className="flex items-center gap-2 text-sm font-bold text-savor-fg">
+                    <AlertTriangle
+                      className="h-4 w-4 shrink-0 text-savor-warningFg"
+                      aria-hidden="true"
                     />
-                    <span>No end date (Ongoing)</span>
-                  </label>
+                    <span>
+                      Time overlaps with {conflicts.length} schedule
+                      {conflicts.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-savor-warningFg">{conflictRuleText}</p>
                 </div>
 
-                {noEndDate ? (
-                  <div className="flex h-10 items-center rounded-savor-sm border border-dashed border-savor-borderStrong bg-savor-surface px-3.5 text-xs font-medium text-savor-secondary">
-                    Runs ongoing until paused or deleted
-                  </div>
-                ) : (
+                {nextFreeSlot && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={applyNextFreeSlot}
+                    className="shrink-0 bg-savor-surface"
+                  >
+                    <Wand2 className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
+                    Use next free slot
+                  </Button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {conflicts.map((c) => (
+                  <span
+                    key={`${c.type}:${c.conflictingScheduleId}`}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-savor-warningBorder bg-savor-surface px-3 py-1 text-xs font-semibold tabular-nums text-savor-fg"
+                  >
+                    <span className="truncate max-w-[180px]">{c.conflictingScheduleTitle}</span>
+                    <span className="text-savor-muted">·</span>
+                    <span className="text-savor-warningFg">{c.conflictingTime}</span>
+                    <span className="text-savor-muted">·</span>
+                    <span className="text-savor-secondary">{c.sharedLabels}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section 1: Basics (Name, Meal Type & Delivery Time) */}
+          <section className="space-y-5">
+            <div>
+              <FieldLabel htmlFor="schedule-title" className="mb-2">
+                Schedule Name
+              </FieldLabel>
+              <TextInput
+                id="schedule-title"
+                type="text"
+                required
+                maxLength={80}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Weekday Office Lunch"
+              />
+            </div>
+
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+                  Meal Type
+                </span>
+                <div className="grid grid-cols-2 gap-2.5">
+                  {['lunch', 'dinner'].map((type) => (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={mealType === type}
+                      onClick={() => {
+                        setMealType(type);
+                        if (!isEditing) {
+                          setPreferredTime(MEAL_TIME_BOUNDS[type].defaultTime);
+                        }
+                        setError('');
+                      }}
+                      className={`h-10 rounded-savor-sm border text-sm font-semibold capitalize transition-colors ${
+                        mealType === type
+                          ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                          : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle hover:text-savor-fg'
+                      }`}
+                    >
+                      {type}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <FieldLabel htmlFor="preferred-time" className="mb-0">
+                    Delivery Time
+                  </FieldLabel>
+                  <span className="text-xs text-savor-muted">
+                    {timezone === 'Asia/Kolkata' ? 'IST' : timezone}
+                  </span>
+                </div>
+                <TextInput
+                  id="preferred-time"
+                  type="time"
+                  value={preferredTime}
+                  onChange={(e) => {
+                    setPreferredTime(e.target.value);
+                    setError('');
+                  }}
+                  className="tabular-nums"
+                />
+                <p className="text-xs text-savor-muted tabular-nums">
+                  Typical window: {MEAL_TIME_BOUNDS[mealType]?.recommended}
+                </p>
+              </div>
+            </div>
+
+            {mealTimeWarning && (
+              <div className="flex items-start gap-2 rounded-savor-sm border border-savor-warningBorder bg-savor-warningBg px-3.5 py-2.5 text-xs text-savor-warningFg">
+                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {preferredTime} is outside the typical {mealType} window (
+                  {MEAL_TIME_BOUNDS[mealType].recommended}).
+                </span>
+              </div>
+            )}
+          </section>
+
+          {/* Section 2: Schedule Days & Dates */}
+          <section className="space-y-6 border-t border-savor-border pt-7">
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+                  Repeat Days
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {WEEKDAY_PRESETS.map((preset) => {
+                    const active = sameDaySet(weekdays, preset.days);
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => applyPreset(preset.days)}
+                        className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                            : 'border-transparent bg-savor-mutedBg text-savor-secondary hover:bg-savor-hover hover:text-savor-fg'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-7 gap-2 pt-0.5">
+                {ORDERED_WEEKDAYS.map((day) => {
+                  const selected = weekdays.includes(day.id);
+                  return (
+                    <button
+                      key={day.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => toggleDay(day.id)}
+                      className={`min-h-[42px] rounded-savor-sm border py-2.5 text-xs font-semibold transition-colors ${
+                        selected
+                          ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                          : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle hover:text-savor-fg'
+                      }`}
+                    >
+                      {day.short}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-5">
+                <div className="w-full space-y-2 sm:max-w-[240px]">
+                  <FieldLabel htmlFor="schedule-start-date" className="mb-0">
+                    Start Date (IST)
+                  </FieldLabel>
+                  <TextInput
+                    id="schedule-start-date"
+                    type="date"
+                    min={isEditing ? undefined : todayIst}
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="tabular-nums"
+                  />
+                </div>
+
+                <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-savor-sm border border-savor-border bg-savor-subtle px-3.5 text-xs font-semibold text-savor-fg transition-colors hover:bg-savor-mutedBg">
+                  <input
+                    type="checkbox"
+                    checked={noEndDate}
+                    onChange={(e) => {
+                      setNoEndDate(e.target.checked);
+                      if (e.target.checked) setEndDate('');
+                    }}
+                    className="h-4 w-4 rounded accent-savor-primary"
+                  />
+                  <span>No end date (Ongoing)</span>
+                </label>
+              </div>
+
+              {!noEndDate && (
+                <div className="w-full space-y-2 sm:max-w-[240px]">
+                  <FieldLabel htmlFor="schedule-end-date" className="mb-0">
+                    End Date (IST)
+                  </FieldLabel>
                   <TextInput
                     id="schedule-end-date"
                     type="date"
@@ -616,466 +785,514 @@ export default function CreateSchedulePage() {
                     onChange={(e) => setEndDate(e.target.value)}
                     className="tabular-nums"
                   />
-                )}
-              </div>
-            </div>
-
-            {dateRangeInvalid && (
-              <p className="mt-2 text-xs font-semibold text-savor-errorFg">
-                End date must be on or after the start date.
-              </p>
-            )}
-          </div>
-
-          {/* Weekday Selection + Quick Presets */}
-          <div>
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-                Select Weekdays
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {WEEKDAY_PRESETS.map((preset) => {
-                  const active = sameDaySet(weekdays, preset.days);
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => applyPreset(preset.days)}
-                      className={`rounded-savor-sm px-2.5 py-1 text-xs font-semibold transition-colors ${
-                        active
-                          ? 'bg-savor-primary text-savor-inverse'
-                          : 'bg-savor-mutedBg text-savor-secondary hover:bg-savor-hover hover:text-savor-fg'
-                      }`}
-                    >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
-              {ORDERED_WEEKDAYS.map((day) => {
-                const selected = weekdays.includes(day.id);
-                return (
-                  <button
-                    key={day.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => toggleDay(day.id)}
-                    className={`rounded-savor-sm py-2.5 text-xs font-semibold transition-colors ${
-                      selected
-                        ? 'bg-savor-primary text-savor-inverse shadow-sm'
-                        : 'border border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
-                    }`}
-                  >
-                    {day.short}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Food Selection Mode */}
-          <div>
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-              Food Selection Mode
-            </span>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setSelectionMode('fixed')}
-                className={`flex items-start gap-3 rounded-savor border p-4 text-left transition-colors ${
-                  selectionMode === 'fixed'
-                    ? 'border-savor-primary bg-savor-activeBg'
-                    : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
-                }`}
-              >
-                <UtensilsCrossed
-                  className="mt-0.5 h-5 w-5 shrink-0 text-savor-primary"
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-savor-fg">Fixed Food Mode</div>
-                  <div className="mt-0.5 text-xs text-savor-secondary">
-                    Pick a restaurant &amp; dish to repeat on every scheduled day.
-                  </div>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSelectionMode('ai')}
-                className={`flex items-start gap-3 rounded-savor border p-4 text-left transition-colors ${
-                  selectionMode === 'ai'
-                    ? 'border-savor-aiFg bg-savor-aiBg'
-                    : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
-                }`}
-              >
-                <Sparkles
-                  className="mt-0.5 h-5 w-5 shrink-0 text-savor-aiFg"
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-savor-fg">AI Food Mode</div>
-                  <div className="mt-0.5 text-xs text-savor-secondary tabular-nums">
-                    AI selects eligible meals within ₹{effectiveAiBudget} budget &amp; diet.
-                  </div>
-                </div>
-              </button>
-            </div>
-          </div>
-
-          {selectionMode === 'fixed' ? (
-            <div
-              className={`space-y-4 rounded-savor border p-4 ${
-                selectedFood && !selectedFood.available
-                  ? 'border-savor-warningBorder bg-savor-warningBg'
-                  : 'border-savor-border bg-savor-subtle'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-                  Restaurant &amp; Dish Selection
-                </span>
-                <Link
-                  to="/fixed-food"
-                  className="text-xs font-semibold text-savor-primary hover:underline"
-                >
-                  Browse Full Menu →
-                </Link>
-              </div>
-
-              {catalogueLoading ? (
-                <div className="text-xs text-savor-secondary">Loading live catalogue...</div>
-              ) : catalogueError ? (
-                <div className="flex items-center gap-2 text-xs text-savor-errorFg">
-                  <span>{catalogueError}</span>
-                  <button
-                    type="button"
-                    onClick={refreshCatalogue}
-                    className="font-semibold underline"
-                  >
-                    Retry
-                  </button>
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <FieldLabel htmlFor="restaurant-filter">Filter by Restaurant</FieldLabel>
-                    <SelectInput
-                      id="restaurant-filter"
-                      value={restaurantFilter}
-                      onChange={(e) => {
-                        const nextRest = e.target.value;
-                        setRestaurantFilter(nextRest);
-                        if (nextRest !== 'all') {
-                          const firstMatch = catalogueItems.find(
-                            (i) => i.restaurantName === nextRest && i.available
-                          );
-                          if (firstMatch) setSelectedFixedFoodId(firstMatch.id);
-                        }
-                      }}
-                    >
-                      <option value="all">All Restaurants ({catalogueItems.length} dishes)</option>
-                      {restaurants.map((rest) => (
-                        <option key={rest} value={rest}>
-                          {rest}
-                        </option>
-                      ))}
-                    </SelectInput>
-                  </div>
-
-                  <div>
-                    <FieldLabel htmlFor="dish-picker">Select Dish</FieldLabel>
-                    <SelectInput
-                      id="dish-picker"
-                      value={selectedFixedFoodId}
-                      onChange={(e) => setSelectedFixedFoodId(e.target.value)}
-                    >
-                      {filteredCatalogueDishes.map((item) => (
-                        <option
-                          key={item.id}
-                          value={item.id}
-                          disabled={!item.available}
-                        >
-                          {item.name} — ₹{item.totalPayable}
-                          {!item.available ? ' (Unavailable)' : ''}
-                        </option>
-                      ))}
-                    </SelectInput>
-                  </div>
-                </div>
-              )}
-
-              {priceChangedOnEdit && (
-                <div className="flex items-start gap-2 rounded-savor-sm border border-savor-warningBorder bg-savor-surface px-3 py-2 text-xs font-semibold text-savor-warningFg tabular-nums">
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>
-                    Price updated: ₹{sourceSchedule.savedDishPrice} → ₹{selectedFood.totalPayable}.
-                    Upcoming meals will use the current catalogue price without changing past
-                    confirmed orders.
-                  </span>
-                </div>
-              )}
-
-              {selectedFood ? (
-                <div className="rounded-savor-sm border border-savor-border bg-savor-surface p-3.5 text-xs tabular-nums">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 font-bold text-savor-fg">
-                        <span>{selectedFood.name}</span>
-                        {!selectedFood.available ? (
-                          <Badge tone="warning">Unavailable</Badge>
-                        ) : (
-                          <Badge tone={selectedFood.dietaryType === 'veg' ? 'ai' : 'error'}>
-                            {selectedFood.dietaryType === 'veg' ? 'Veg' : 'Non-Veg'}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="mt-0.5 text-savor-secondary">
-                        {selectedFood.restaurantName}
-                      </div>
-                    </div>
-                    <div className="text-right font-bold text-savor-primary">
-                      ₹{selectedFood.totalPayable} / meal
-                    </div>
-                  </div>
-
-                  <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 border-t border-savor-border pt-2 text-savor-secondary">
-                    <span>Item: ₹{selectedFood.price}</span>
-                    <span>Delivery: ₹{selectedFood.deliveryFee}</span>
-                    <span>Platform fee: ₹{selectedFood.platformFee}</span>
-                  </div>
-
-                  {!selectedFood.available && (
-                    <div className="mt-2 font-semibold text-savor-warningFg">
-                      This dish or restaurant is currently unavailable. Select another dish to save.
-                    </div>
+                  {dateRangeInvalid && (
+                    <p className="text-xs font-semibold text-savor-errorFg">
+                      End date must be on or after the start date.
+                    </p>
                   )}
                 </div>
-              ) : (
-                <div className="text-xs font-semibold text-savor-errorFg">
-                  No dish selected or dish removed from live catalogue.
-                </div>
               )}
             </div>
-          ) : (
-            <div className="space-y-3 rounded-savor border border-savor-aiBorder bg-savor-aiBg p-4">
-              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                <div>
-                  <div className="text-xs font-semibold uppercase tracking-wide text-savor-aiFg">
-                    AI Food Mode Configuration
+          </section>
+
+          {/* Section 3: Food Selection Mode */}
+          <section className="space-y-5 border-t border-savor-border pt-7">
+            <div className="space-y-2.5">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+                Food Selection Mode
+              </span>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <button
+                  type="button"
+                  aria-pressed={selectionMode === 'fixed'}
+                  onClick={() => setSelectionMode('fixed')}
+                  className={`flex items-start gap-3.5 rounded-savor border p-4 text-left transition-colors ${
+                    selectionMode === 'fixed'
+                      ? 'border-savor-softBorder bg-savor-softBg'
+                      : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+                  }`}
+                >
+                  <UtensilsCrossed
+                    className="mt-0.5 h-5 w-5 shrink-0 text-savor-primary"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <div className="text-sm font-semibold text-savor-fg">Fixed Food Mode</div>
+                    <div className="mt-1 text-xs leading-relaxed text-savor-secondary">
+                      Repeat one chosen dish on every scheduled day.
+                    </div>
                   </div>
-                  <div className="mt-0.5 text-sm font-semibold text-savor-fg tabular-nums">
-                    Diet: {aiPreferences.dietaryType.toUpperCase()} • Default cap ₹
-                    {aiPreferences.dailyBudget}
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={selectionMode === 'ai'}
+                  onClick={() => setSelectionMode('ai')}
+                  className={`flex items-start gap-3.5 rounded-savor border p-4 text-left transition-colors ${
+                    selectionMode === 'ai'
+                      ? 'border-savor-aiFg bg-savor-aiBg'
+                      : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+                  }`}
+                >
+                  <Sparkles
+                    className="mt-0.5 h-5 w-5 shrink-0 text-savor-aiFg"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <div className="text-sm font-semibold text-savor-fg">AI Food Mode</div>
+                    <div className="mt-1 text-xs leading-relaxed text-savor-secondary tabular-nums">
+                      Rotate eligible meals under ₹{effectiveAiBudget}.
+                    </div>
                   </div>
-                  <div className="text-xs text-savor-secondary">
-                    Cuisines: {aiPreferences.preferredCuisines.join(', ') || 'Any'}
+                </button>
+              </div>
+            </div>
+
+            {selectionMode === 'fixed' ? (
+              <div
+                className={`space-y-5 rounded-savor border p-5 ${
+                  selectedFood && !selectedFood.available
+                    ? 'border-savor-warningBorder bg-savor-warningBg'
+                    : 'border-savor-border bg-savor-subtle'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+                    Dish Selection
+                  </span>
+                  <Link
+                    to="/fixed-food"
+                    className="text-xs font-semibold text-savor-primary hover:underline"
+                  >
+                    Browse Full Menu →
+                  </Link>
+                </div>
+
+                {catalogueLoading ? (
+                  <div className="text-xs text-savor-secondary">Loading live menu...</div>
+                ) : catalogueError ? (
+                  <div className="flex items-center gap-2 text-xs text-savor-errorFg">
+                    <span>{catalogueError}</span>
+                    <button
+                      type="button"
+                      onClick={refreshCatalogue}
+                      className="font-semibold underline"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <FieldLabel htmlFor="restaurant-filter" className="mb-0">
+                        Restaurant
+                      </FieldLabel>
+                      <SelectInput
+                        id="restaurant-filter"
+                        value={restaurantFilter}
+                        onChange={(e) => {
+                          const nextRest = e.target.value;
+                          setRestaurantFilter(nextRest);
+                          if (nextRest !== 'all') {
+                            const firstMatch = catalogueItems.find(
+                              (i) => i.restaurantName === nextRest && i.available
+                            );
+                            if (firstMatch) setSelectedFixedFoodId(firstMatch.id);
+                          }
+                        }}
+                      >
+                        <option value="all">All ({catalogueItems.length} dishes)</option>
+                        {restaurants.map((rest) => (
+                          <option key={rest} value={rest}>
+                            {rest}
+                          </option>
+                        ))}
+                      </SelectInput>
+                    </div>
+
+                    <div className="space-y-2">
+                      <FieldLabel htmlFor="dish-picker" className="mb-0">
+                        Dish
+                      </FieldLabel>
+                      <SelectInput
+                        id="dish-picker"
+                        value={selectedFixedFoodId}
+                        onChange={(e) => setSelectedFixedFoodId(e.target.value)}
+                      >
+                        {filteredCatalogueDishes.map((item) => (
+                          <option
+                            key={item.id}
+                            value={item.id}
+                            disabled={!item.available}
+                          >
+                            {item.name} — ₹{item.totalPayable}
+                            {!item.available ? ' (Unavailable)' : ''}
+                          </option>
+                        ))}
+                      </SelectInput>
+                    </div>
+                  </div>
+                )}
+
+                {priceChangedOnEdit && (
+                  <div className="flex items-start gap-2 rounded-savor-sm border border-savor-warningBorder bg-savor-surface px-3.5 py-2.5 text-xs font-semibold text-savor-warningFg tabular-nums">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      Price changed: ₹{sourceSchedule.savedDishPrice} → ₹{selectedFood.totalPayable}.
+                      Past confirmed orders are untouched.
+                    </span>
+                  </div>
+                )}
+
+                {selectedFood ? (
+                  <div className="group rounded-2xl border border-savor-border bg-savor-surface p-3.5 text-xs tabular-nums">
+                    <div className="flex items-center gap-3">
+                      <DishPhoto dish={selectedFood} className="h-14 w-14 rounded-xl" />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-bold text-savor-fg">
+                          <FoodTypeBadge dish={selectedFood} />
+                          <span className="truncate text-sm">{selectedFood.name}</span>
+                          {!selectedFood.available && <Badge tone="warning">Sold out</Badge>}
+                        </div>
+                        <div className="mt-0.5 truncate text-savor-secondary">
+                          {selectedFood.restaurantName}
+                        </div>
+                        <div className="mt-1 text-savor-muted">
+                          ₹{selectedFood.price} dish + ₹{selectedFood.deliveryFee + selectedFood.platformFee} fees
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right font-bold text-savor-primary">
+                        ₹{selectedFood.totalPayable}
+                        <div className="text-xs font-normal text-savor-muted">/ meal</div>
+                      </div>
+                    </div>
+
+                    {!selectedFood.available && (
+                      <div className="mt-2 font-semibold text-savor-warningFg">
+                        Currently sold out — pick another dish to save.
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-xs font-semibold text-savor-errorFg">
+                    No dish selected.
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-5 rounded-savor border border-savor-aiBorder bg-savor-aiBg p-5">
+                <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                  <div>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-savor-aiFg">
+                      AI Meal Profile
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-savor-fg tabular-nums">
+                      {aiPreferences.dietaryType.toUpperCase()} •{' '}
+                      {(aiPreferences.spiceLevel || 'medium').toUpperCase()} • Default cap ₹
+                      {aiPreferences.dailyBudget}
+                    </div>
+                  </div>
+                  <Link
+                    to="/ai-config"
+                    className={buttonClasses({ variant: 'secondary', size: 'sm' })}
+                  >
+                    Edit Preferences
+                  </Link>
+                </div>
+
+                <div className="grid gap-4 border-t border-savor-aiBorder pt-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <span className="block text-xs font-semibold text-savor-secondary">
+                      Diet
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {DIETARY_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={quickPrefSaving}
+                          onClick={async () => {
+                            if (opt.id === aiPreferences.dietaryType || quickPrefSaving) return;
+                            setQuickPrefSaving(true);
+                            try {
+                              await updateAiPreferences({
+                                ...aiPreferences,
+                                dietaryType: opt.id,
+                              });
+                            } finally {
+                              setQuickPrefSaving(false);
+                            }
+                          }}
+                          className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            aiPreferences.dietaryType === opt.id
+                              ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                              : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-xs font-semibold text-savor-secondary">
+                      Spice Level
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {SPICE_LEVEL_OPTIONS.map((sp) => (
+                        <button
+                          key={sp.id}
+                          type="button"
+                          disabled={quickPrefSaving}
+                          onClick={async () => {
+                            if (
+                              sp.id === (aiPreferences.spiceLevel || 'medium') ||
+                              quickPrefSaving
+                            )
+                              return;
+                            setQuickPrefSaving(true);
+                            try {
+                              await updateAiPreferences({
+                                ...aiPreferences,
+                                spiceLevel: sp.id,
+                              });
+                            } finally {
+                              setQuickPrefSaving(false);
+                            }
+                          }}
+                          className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            (aiPreferences.spiceLevel || 'medium') === sp.id
+                              ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                              : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
+                          }`}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
-                <Link
-                  to="/ai-config"
-                  className={buttonClasses({ variant: 'secondary', size: 'sm' })}
-                >
-                  Tune Preferences
-                </Link>
-              </div>
 
-              <div className="border-t border-savor-aiBorder pt-3">
-                <FieldLabel htmlFor="schedule-ai-budget">
-                  Optional Per-Meal Budget Cap for This Schedule (₹)
-                </FieldLabel>
-                <div className="flex flex-wrap items-center gap-2">
-                  <TextInput
-                    id="schedule-ai-budget"
-                    type="number"
-                    min={50}
-                    placeholder={`Default (₹${aiPreferences.dailyBudget})`}
-                    value={aiBudgetInput}
-                    onChange={(e) => setAiBudgetInput(e.target.value)}
-                    className="w-48 tabular-nums"
+                <div className="space-y-2 border-t border-savor-aiBorder pt-4">
+                  <FieldLabel htmlFor="schedule-ai-budget" className="mb-0">
+                    Custom Per-Meal Budget Cap (₹)
+                  </FieldLabel>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <TextInput
+                      id="schedule-ai-budget"
+                      type="number"
+                      min={50}
+                      placeholder={`Default (₹${aiPreferences.dailyBudget})`}
+                      value={aiBudgetInput}
+                      onChange={(e) => setAiBudgetInput(e.target.value)}
+                      className="w-44 tabular-nums"
+                    />
+                    <span className="text-xs text-savor-secondary">
+                      Optional — defaults to ₹{aiPreferences.dailyBudget}.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Section 4: Payment & Save */}
+          <section className="space-y-6 border-t border-savor-border pt-7">
+            <div className="space-y-2.5">
+              <span className="block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+                Payment Method
+              </span>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <button
+                  type="button"
+                  aria-pressed={paymentMethod === 'upi'}
+                  onClick={() => setPaymentMethod('upi')}
+                  className={`flex items-start gap-3.5 rounded-savor border p-4 text-left transition-colors ${
+                    paymentMethod === 'upi'
+                      ? 'border-savor-softBorder bg-savor-softBg'
+                      : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+                  }`}
+                >
+                  <Smartphone
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      paymentMethod === 'upi' ? 'text-savor-primary' : 'text-savor-muted'
+                    }`}
+                    aria-hidden="true"
                   />
-                  <span className="text-xs text-savor-secondary">
-                    Leave blank to use your global AI budget (₹{aiPreferences.dailyBudget}).
+                  <div>
+                    <div className="text-sm font-semibold text-savor-fg">Online Payment</div>
+                    <div className="mt-1 text-xs text-savor-secondary">
+                      Pay via UPI or card when confirming.
+                    </div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  aria-pressed={paymentMethod === 'cod'}
+                  onClick={() => setPaymentMethod('cod')}
+                  className={`flex items-start gap-3.5 rounded-savor border p-4 text-left transition-colors ${
+                    paymentMethod === 'cod'
+                      ? 'border-savor-softBorder bg-savor-softBg'
+                      : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+                  }`}
+                >
+                  <Banknote
+                    className={`mt-0.5 h-5 w-5 shrink-0 ${
+                      paymentMethod === 'cod' ? 'text-savor-primary' : 'text-savor-muted'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <div className="text-sm font-semibold text-savor-fg">Cash on Delivery</div>
+                    <div className="mt-1 text-xs text-savor-secondary">
+                      Pay when your meal arrives.
+                    </div>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
+              <Link to="/" className={buttonClasses({ variant: 'secondary', size: 'lg' })}>
+                Cancel
+              </Link>
+              <Button
+                type="submit"
+                size="lg"
+                loading={saving}
+                disabled={
+                  conflicts.length > 0 ||
+                  dateRangeInvalid ||
+                  zeroOccurrencesInRange ||
+                  (selectionMode === 'fixed' && (!selectedFood || !selectedFood.available))
+                }
+              >
+                {!saving && <Check className="h-4 w-4" aria-hidden="true" />}
+                {saving ? 'Saving...' : isEditing ? 'Update Schedule' : 'Save Schedule'}
+              </Button>
+            </div>
+          </section>
+        </Card>
+
+        {/* Sticky, Decluttered Live Schedule Preview */}
+        <Card as="aside" className="h-fit min-w-0 space-y-6 p-5 sm:p-6 lg:sticky lg:top-24">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-savor-primary">
+              <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Live Schedule Preview</span>
+            </div>
+            <h2 className="pt-1 text-lg font-bold leading-snug text-savor-fg">
+              {previewTitle}
+            </h2>
+            <p className="text-xs text-savor-secondary tabular-nums">
+              <span className="capitalize">{mealType}</span> · {formatTime12h(preferredTime)} ·{' '}
+              {selectedDayLabels || 'No days selected'}
+            </p>
+          </div>
+
+          {selectionMode === 'fixed' && selectedFood && (
+            <div className="group flex items-center gap-3 rounded-2xl border border-savor-border bg-savor-subtle p-2.5">
+              <DishPhoto dish={selectedFood} className="h-14 w-14 rounded-xl" />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5">
+                  <FoodTypeBadge dish={selectedFood} />
+                  <span className="truncate text-sm font-bold text-savor-fg">
+                    {selectedFood.name}
                   </span>
+                </div>
+                <div className="truncate text-xs text-savor-secondary">
+                  {selectedFood.restaurantName}
                 </div>
               </div>
             </div>
           )}
 
-          {/* PAYMENT METHOD */}
-          <div>
-            <span className="mb-2 block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
-              Payment Method
-            </span>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <button
-                type="button"
-                aria-pressed={paymentMethod === 'upi'}
-                onClick={() => setPaymentMethod('upi')}
-                className={`flex items-start gap-3 rounded-savor border p-3.5 text-left transition-colors ${
-                  paymentMethod === 'upi'
-                    ? 'border-savor-primary bg-savor-activeBg'
-                    : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
-                }`}
-              >
-                <Smartphone
-                  className={`mt-0.5 h-5 w-5 shrink-0 ${
-                    paymentMethod === 'upi' ? 'text-savor-primary' : 'text-savor-muted'
-                  }`}
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-savor-fg">Online Payment</div>
-                  <div className="mt-0.5 text-xs text-savor-secondary">
-                    Pay digitally for scheduled meals (Demo preference).
-                  </div>
+          {/* 2 Crisp Metric Tiles + Calm Monthly Note */}
+          <div className="space-y-2.5 tabular-nums">
+            <div className="grid grid-cols-2 gap-3">
+              <SubtleCard className="p-3.5">
+                <div className="whitespace-nowrap text-xs font-medium text-savor-secondary">
+                  Per Meal
                 </div>
-              </button>
-
-              <button
-                type="button"
-                aria-pressed={paymentMethod === 'cod'}
-                onClick={() => setPaymentMethod('cod')}
-                className={`flex items-start gap-3 rounded-savor border p-3.5 text-left transition-colors ${
-                  paymentMethod === 'cod'
-                    ? 'border-savor-primary bg-savor-activeBg'
-                    : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
-                }`}
-              >
-                <Banknote
-                  className={`mt-0.5 h-5 w-5 shrink-0 ${
-                    paymentMethod === 'cod' ? 'text-savor-primary' : 'text-savor-muted'
-                  }`}
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="text-sm font-semibold text-savor-fg">Cash on Delivery</div>
-                  <div className="mt-0.5 text-xs text-savor-secondary">
-                    Pay when your meal arrives.
-                  </div>
+                <div className="mt-1 whitespace-nowrap text-lg font-bold text-savor-fg">
+                  {selectionMode === 'ai' ? `≤ ₹${perMealPrice}` : `₹${perMealPrice}`}
                 </div>
-              </button>
+              </SubtleCard>
+
+              <SubtleCard className="p-3.5">
+                <div className="whitespace-nowrap text-xs font-medium text-savor-secondary">
+                  Est. Weekly
+                </div>
+                <div className="mt-1 whitespace-nowrap text-lg font-bold text-savor-fg">
+                  ₹{preview.estimatedWeeklyCost.toLocaleString('en-IN')}
+                </div>
+              </SubtleCard>
             </div>
-          </div>
 
-          <div className="flex justify-end gap-3 pt-2">
-            <Link to="/" className={buttonClasses({ variant: 'secondary', size: 'md' })}>
-              Cancel
-            </Link>
-            <Button
-              type="submit"
-              size="md"
-              loading={saving}
-              disabled={
-                conflicts.length > 0 ||
-                dateRangeInvalid ||
-                zeroOccurrencesInRange ||
-                (selectionMode === 'fixed' && (!selectedFood || !selectedFood.available))
-              }
-            >
-              {!saving && <Check className="h-4 w-4" aria-hidden="true" />}
-              {saving ? 'Saving...' : isEditing ? 'Update Schedule' : 'Save Schedule'}
-            </Button>
-          </div>
-        </Card>
-
-        {/* Live Schedule Preview Panel */}
-        <Card as="aside" className="h-fit space-y-5 p-6">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-savor-primary">
-              <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-              Live Schedule Preview
-            </div>
-            <h2 className="mt-2 text-lg font-bold text-savor-fg">
-              {title.trim() || 'Untitled Schedule'}
-            </h2>
-            <p className="mt-0.5 text-xs text-savor-secondary tabular-nums">
-              <span className="capitalize">{mealType}</span> at {preferredTime} •{' '}
-              {selectedDayLabels || 'No days selected'}
-            </p>
-          </div>
-
-          {/* Cost & Occurrence Estimates */}
-          <div className="grid grid-cols-2 gap-2.5 tabular-nums">
-            <SubtleCard className="p-3">
-              <div className="text-xs text-savor-secondary">Per Meal</div>
-              <div className="mt-0.5 text-base font-bold text-savor-fg">
-                {selectionMode === 'ai' ? `≤ ₹${perMealPrice}` : `₹${perMealPrice}`}
-              </div>
-            </SubtleCard>
-
-            <SubtleCard className="p-3">
-              <div className="text-xs text-savor-secondary">Est. Weekly</div>
-              <div className="mt-0.5 text-base font-bold text-savor-fg">
-                ₹{preview.estimatedWeeklyCost.toLocaleString('en-IN')}
-              </div>
-            </SubtleCard>
-
-            <SubtleCard className="p-3">
-              <div className="text-xs text-savor-secondary">
-                {preview.isOngoing ? 'Est. Monthly (~4.3 wks)' : 'Est. Monthly (30d)'}
-              </div>
-              <div className="mt-0.5 text-base font-bold text-savor-primary">
-                ₹{preview.estimatedMonthlyCost.toLocaleString('en-IN')}
-              </div>
-            </SubtleCard>
-
-            <SubtleCard className="p-3">
-              <div className="text-xs text-savor-secondary">Occurrences</div>
-              <div className="mt-0.5 text-sm font-bold text-savor-fg">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs text-savor-secondary">
+              <span className="whitespace-nowrap">
+                {preview.isOngoing ? 'Est. Monthly (~4.3 wks)' : 'Est. Monthly (30d)'}:{' '}
+                <strong className="font-semibold text-savor-primary">
+                  ₹{preview.estimatedMonthlyCost.toLocaleString('en-IN')}
+                </strong>
+              </span>
+              <span className="whitespace-nowrap font-medium text-savor-fg">
                 {preview.isOngoing
                   ? `Ongoing · ${weekdays.length}/wk`
                   : `${preview.totalOccurrencesCount} meals`}
-              </div>
-            </SubtleCard>
+              </span>
+            </div>
           </div>
 
-          {/* Selected Food Summary */}
-          <dl className="space-y-2 border-t border-savor-border pt-4 text-xs tabular-nums">
-            <div className="flex justify-between gap-2">
-              <dt className="text-savor-secondary">Food Mode</dt>
-              <dd className="text-right font-semibold text-savor-fg">
+          {/* Compact Food & Payment Summary */}
+          <dl className="space-y-2.5 border-t border-savor-border pt-5 text-xs tabular-nums">
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 text-savor-secondary">Food Mode</dt>
+              <dd className="truncate text-right font-semibold text-savor-fg">
                 {selectionMode === 'fixed'
                   ? selectedFood?.name || 'Select a dish'
-                  : `AI Selected Meal (≤ ₹${effectiveAiBudget})`}
+                  : `AI Picks (≤ ₹${effectiveAiBudget})`}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-savor-secondary">Date Span</dt>
-              <dd className="text-right font-semibold text-savor-fg">
-                {startDate} → {noEndDate ? 'Ongoing' : endDate || 'Pick end date'}
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 text-savor-secondary">Payment</dt>
+              <dd className="whitespace-nowrap font-semibold text-savor-fg">
+                {paymentMethod === 'cod' ? 'Cash on Delivery' : 'Online Payment'}
               </dd>
             </div>
-            <div className="flex justify-between gap-2">
-              <dt className="text-savor-secondary">Payment</dt>
-              <dd className="font-semibold text-savor-fg">
-                {paymentMethod === 'cod' ? 'Cash on Delivery' : 'UPI / Online (Demo)'}
-              </dd>
-            </div>
+            {!noEndDate && (
+              <div className="flex items-center justify-between gap-3">
+                <dt className="shrink-0 text-savor-secondary">Dates</dt>
+                <dd className="whitespace-nowrap font-semibold text-savor-fg">
+                  {formatShortDate(startDate)} → {endDate ? formatShortDate(endDate) : 'Pick date'}
+                </dd>
+              </div>
+            )}
           </dl>
 
-          {/* Upcoming IST Dates */}
-          <div className="border-t border-savor-border pt-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="savor-eyebrow">Upcoming IST Dates</span>
+          {/* Progressive Disclosure: Next 3 Upcoming Dates + Expand Toggle */}
+          <div className="space-y-3 border-t border-savor-border pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="savor-eyebrow">Next Dates</span>
               <span className="text-xs text-savor-muted tabular-nums">
-                Next {preview.upcomingDates.length}
+                {preview.upcomingDates.length > 0
+                  ? `Showing ${visiblePreviewDates.length} of ${preview.upcomingDates.length}`
+                  : 'None'}
               </span>
             </div>
 
             {zeroOccurrencesInRange || preview.upcomingDates.length === 0 ? (
               <div className="rounded-savor-sm border border-savor-warningBorder bg-savor-warningBg p-3 text-xs text-savor-warningFg">
-                0 matching occurrences in the selected range. Adjust your weekdays or date range.
+                No matching dates in the selected range.
               </div>
             ) : (
-              <div className="space-y-1.5 tabular-nums">
-                {preview.upcomingDates.map((item) => (
+              <div className="space-y-2 tabular-nums">
+                {visiblePreviewDates.map((item) => (
                   <div
                     key={item.dateStr}
-                    className={`flex items-center justify-between gap-2 rounded-savor-sm border px-3 py-2 text-xs ${
+                    className={`flex items-center justify-between gap-2 rounded-savor-sm border px-3 py-2.5 text-xs ${
                       item.isSkipped
                         ? 'border-savor-border bg-savor-mutedBg/50 opacity-70'
                         : item.holiday
@@ -1083,45 +1300,62 @@ export default function CreateSchedulePage() {
                         : 'border-savor-border bg-savor-subtle'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 font-semibold text-savor-fg">
-                        <Clock className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
-                        <span>
-                          {item.weekdayShort}, {item.dateStr} • {item.preferredTime}
-                        </span>
-                      </div>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <Clock
+                        className="h-3.5 w-3.5 shrink-0 text-savor-primary"
+                        aria-hidden="true"
+                      />
+                      <span className="truncate font-semibold text-savor-fg">
+                        {item.weekdayShort}, {formatShortDate(item.dateStr)} · {item.preferredTime}
+                      </span>
                       {item.holiday && (
-                        <div className="mt-0.5 text-xs font-semibold text-savor-warningFg">
-                          Holiday: {item.holiday.name}
-                        </div>
+                        <Badge
+                          tone="warning"
+                          title={item.holiday.name}
+                          className="px-1.5 py-0 text-xs"
+                        >
+                          Holiday
+                        </Badge>
                       )}
                     </div>
 
                     <button
                       type="button"
                       onClick={() => toggleSkipPreviewDate(item.dateStr)}
+                      aria-label={
+                        item.isSkipped ? `Add back ${item.dateStr}` : `Skip ${item.dateStr}`
+                      }
                       className="inline-flex shrink-0 items-center gap-1 rounded-savor-sm border border-savor-border bg-savor-surface px-2 py-1 text-xs font-semibold text-savor-secondary transition-colors hover:bg-savor-mutedBg hover:text-savor-fg"
                     >
-                      <CalendarOff className="h-3.5 w-3.5" aria-hidden="true" />
-                      {item.isSkipped ? 'Unskip' : item.holiday ? 'Skip holiday' : 'Skip'}
+                      <CalendarOff className="h-3 w-3" aria-hidden="true" />
+                      <span>{item.isSkipped ? 'Add back' : 'Skip'}</span>
                     </button>
                   </div>
                 ))}
 
-                {preview.remainingInLimitCount > 0 && (
-                  <p className="pt-1 text-xs font-medium text-savor-secondary">
-                    and {preview.remainingInLimitCount} more scheduled occurrence
-                    {preview.remainingInLimitCount === 1 ? '' : 's'}...
-                  </p>
+                {hiddenDatesCount > 0 && (
+                  <button
+                    type="button"
+                    aria-expanded={showAllPreviewDates}
+                    onClick={() => setShowAllPreviewDates((prev) => !prev)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-savor-sm border border-savor-border bg-savor-surface py-2 text-xs font-semibold text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
+                  >
+                    {showAllPreviewDates ? (
+                      <>
+                        <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Show fewer</span>
+                      </>
+                    ) : (
+                      <>
+                        <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Show all {preview.upcomingDates.length} dates / Skip dates</span>
+                      </>
+                    )}
+                  </button>
                 )}
               </div>
             )}
           </div>
-
-          <SubtleCard className="p-3 text-xs leading-relaxed text-savor-secondary">
-            Today&apos;s slot is automatically skipped if its confirmation deadline has already
-            passed in {timezone}. No order is placed without your confirmation.
-          </SubtleCard>
         </Card>
       </div>
     </main>

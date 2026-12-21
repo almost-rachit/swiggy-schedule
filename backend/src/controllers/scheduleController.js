@@ -6,6 +6,7 @@ import {
   generateOccurrencesForSchedule,
   listScheduleOccurrences,
   listUserSchedules,
+  setAllSchedulesActiveState,
   setScheduleActiveState,
   skipScheduleDate,
   unskipScheduleDate,
@@ -76,6 +77,21 @@ export async function resumeSchedule(req, res, next) {
 export async function toggleSchedule(req, res, next) {
   try {
     const result = await setScheduleActiveState(req.user.id, req.params.id, undefined, {
+      dbClient: req.dbClient,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function toggleAllSchedules(req, res, next) {
+  try {
+    const active = req.body?.active;
+    if (typeof active !== 'boolean') {
+      throw new ValidationError('active must be a boolean');
+    }
+    const result = await setAllSchedulesActiveState(req.user.id, active, {
       dbClient: req.dbClient,
     });
     res.json(result);

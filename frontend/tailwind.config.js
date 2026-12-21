@@ -35,6 +35,12 @@ export default {
           activeBgStrong: 'var(--savor-primary-tint-strong)',
           activeFg: 'var(--savor-primary-fg)',
 
+          softBg: 'var(--savor-soft-bg)',
+          softBorder: 'var(--savor-soft-border)',
+          softFg: 'var(--savor-soft-fg)',
+          todayBg: 'var(--savor-today-bg)',
+          todayBorder: 'var(--savor-today-border)',
+
           border: 'var(--savor-border)',
           borderStrong: 'var(--savor-border-strong)',
           input: 'var(--savor-input)',
@@ -63,6 +69,13 @@ export default {
 
           avatarBg: 'var(--savor-avatar-bg)',
           avatarFg: 'var(--savor-avatar-fg)',
+
+          veg: 'var(--savor-veg)',
+          vegBg: 'var(--savor-veg-bg)',
+          nonveg: 'var(--savor-nonveg)',
+          nonvegBg: 'var(--savor-nonveg-bg)',
+          egg: 'var(--savor-egg)',
+          eggBg: 'var(--savor-egg-bg)',
         },
       },
       borderRadius: {
@@ -71,9 +84,11 @@ export default {
         'savor-lg': 'var(--savor-radius-lg)',
       },
       boxShadow: {
-        'savor-card': '0 2px 10px rgba(38, 38, 34, 0.03)',
-        'savor-popover': '0 10px 28px rgba(38, 38, 34, 0.10)',
-        'savor-modal': '0 20px 44px rgba(38, 38, 34, 0.16)',
+        'savor-sm': 'var(--savor-shadow-sm)',
+        'savor-card': 'var(--savor-shadow-card)',
+        'savor-card-hover': 'var(--savor-shadow-card-hover)',
+        'savor-popover': 'var(--savor-shadow-popover)',
+        'savor-modal': 'var(--savor-shadow-modal)',
       },
     },
   },

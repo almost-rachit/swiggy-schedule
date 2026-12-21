@@ -1,50 +1,125 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
-  Bell,
-  BellOff,
-  Bot,
-  CheckCircle2,
-  Clock,
+  ChevronDown,
+  ChevronUp,
   Cpu,
+  Pause,
+  PauseCircle,
+  Play,
+  Plus,
   RefreshCw,
-  ShoppingBag,
+  Settings,
 } from 'lucide-react';
+import { useMealPlanner } from '../context/MealPlannerContext.jsx';
 import {
   fetchAutomationStatus,
   runAutomationCycleNow,
-  subscribeBrowserPush,
-  unsubscribeBrowserPush,
 } from '../services/automationService.js';
-import { formatIstDateTime } from '../utils/istDate.js';
+import { PLATFORM_FEE } from '../utils/constants.js';
+import { getTodayIstDateStr } from '../utils/istDate.js';
+import { computeSchedulePreview } from '../utils/schedulePreview.js';
 import Button from './ui/Button.jsx';
-import { Card, SubtleCard } from './ui/Card.jsx';
+import { Card } from './ui/Card.jsx';
 import { Badge } from './ui/Badge.jsx';
 
-function formatIst(iso) {
-  if (!iso) return 'Not scheduled';
-  return formatIstDateTime(iso);
+export function computeScheduleAlertsSummary(
+  schedules = [],
+  { getCatalogueItemById, aiPreferences } = {}
+) {
+  let priceDriftCount = 0;
+  let unavailableCount = 0;
+  let holidayWarningCount = 0;
+  const affectedIds = new Set();
+
+  for (const sched of schedules) {
+    let hasAlert = false;
+    if (sched.selectionMode === 'fixed') {
+      const liveFood =
+        sched.fixedFoodId && getCatalogueItemById
+          ? getCatalogueItemById(sched.fixedFoodId)
+          : null;
+      const rawFood = liveFood || sched.fixedFoodItem || null;
+      const foodTotal = rawFood
+        ? liveFood?.totalPayable ??
+          rawFood.total_payable ??
+          Number(rawFood.price || 0) + Number(rawFood.delivery_fee ?? 15) + PLATFORM_FEE
+        : 0;
+      const isDishAvailable = rawFood
+        ? liveFood
+          ? liveFood.available
+          : Boolean(rawFood.availability_status) && Boolean(rawFood.restaurant_available)
+        : false;
+
+      if (!rawFood || !isDishAvailable) {
+        unavailableCount += 1;
+        hasAlert = true;
+      }
+      if (
+        sched.savedDishPrice !== null &&
+        sched.savedDishPrice !== undefined &&
+        foodTotal > 0 &&
+        Math.abs(foodTotal - sched.savedDishPrice) > 0.01
+      ) {
+        priceDriftCount += 1;
+        hasAlert = true;
+      }
+    }
+
+    if (sched.active) {
+      const preview = computeSchedulePreview({
+        startDate: sched.startDate,
+        endDate: sched.endDate,
+        noEndDate: !sched.endDate,
+        weekdays: sched.weekdays,
+        preferredTime: sched.preferredTime,
+        perMealPrice: sched.aiBudget || aiPreferences?.dailyBudget || 150,
+        skippedDates: sched.skippedDates,
+        occurrences: sched.upcomingOccurrences,
+        previewLimit: 5,
+      });
+      if (preview.holidaysInPreview.some((h) => !h.isSkipped)) {
+        holidayWarningCount += 1;
+        hasAlert = true;
+      }
+    }
+
+    if (hasAlert) {
+      affectedIds.add(sched.id);
+    }
+  }
+
+  return {
+    affectedIds,
+    totalAlertSchedules: affectedIds.size,
+    priceDriftCount,
+    unavailableCount,
+    holidayWarningCount,
+  };
 }
 
-const STAGE_TONES = {
-  SIMULATED_COMPLETED: 'success',
-  CONFIRMED: 'success',
-  SIMULATED_PROCESSING: 'primary',
-  PENDING_CONFIRMATION: 'warning',
-  CART_PREPARED: 'info',
-  RECOMMENDATION_READY: 'info',
-  OCCURRENCE_GENERATED: 'neutral',
-  UNAVAILABLE: 'error',
-  EXECUTION_FAILED: 'error',
-  EXPIRED: 'neutral',
-  SKIPPED: 'neutral',
-};
-
-export default function AutomationStatusSection({ onRefreshAll }) {
+/**
+ * Calm, scannable Autopilot status strip with progressive disclosure for
+ * engine telemetry and recent automation activity logs.
+ */
+export default function AutomationStatusSection({
+  schedules = [],
+  confirmations = [],
+  aiPreferences = null,
+  getCatalogueItemById = null,
+  schedulesLoading = false,
+  onRefreshAll,
+  onFilterAlerts,
+}) {
+  const navigate = useNavigate();
+  const { refreshNotifications, pauseAllSchedules, resumeAllSchedules } = useMealPlanner();
   const [statusData, setStatusData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [busyAction, setBusyAction] = useState('');
+  const [engineLoading, setEngineLoading] = useState(true);
+  const [running, setRunning] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [feedback, setFeedback] = useState(null);
+  const [showDetails, setShowDetails] = useState(false);
 
   const loadStatus = useCallback(async () => {
     try {
@@ -53,7 +128,7 @@ export default function AutomationStatusSection({ onRefreshAll }) {
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
-      setLoading(false);
+      setEngineLoading(false);
     }
   }, []);
 
@@ -61,224 +136,241 @@ export default function AutomationStatusSection({ onRefreshAll }) {
     loadStatus();
   }, [loadStatus]);
 
-  const handleRunCycle = async () => {
-    setBusyAction('run');
+  const todayStr = getTodayIstDateStr();
+
+  const summary = useMemo(() => {
+    const activeCount = schedules.filter((s) => s.active).length;
+    const pausedCount = schedules.length - activeCount;
+
+    const skippedKeys = new Set();
+    for (const s of schedules) {
+      for (const d of s.skippedDates || []) {
+        if (d >= todayStr) skippedKeys.add(`${s.id}::${d}`);
+      }
+    }
+    for (const occ of confirmations) {
+      if (occ.status === 'skipped' && occ.scheduled_date >= todayStr) {
+        skippedKeys.add(`${occ.schedule_id || occ.id}::${occ.scheduled_date}`);
+      }
+    }
+
+    const alerts = computeScheduleAlertsSummary(schedules, {
+      getCatalogueItemById,
+      aiPreferences,
+    });
+
+    return {
+      activeCount,
+      pausedCount,
+      skippedCount: skippedKeys.size,
+      alerts,
+    };
+  }, [schedules, confirmations, aiPreferences, getCatalogueItemById, todayStr]);
+
+  async function handleRefreshNow() {
+    if (running) return;
+    setRunning(true);
     setFeedback(null);
     try {
       const res = await runAutomationCycleNow();
-      await loadStatus();
+      await Promise.all([loadStatus(), refreshNotifications()]);
       if (onRefreshAll) await onRefreshAll();
+      const reminders = res.result?.reminders_sent || 0;
+      const alerts = res.result?.alerts_sent || 0;
       setFeedback({
         type: 'success',
-        text: `Automation cycle complete: ${res.result?.generated || 0} generated, ${res.result?.prepared || 0} prepared, ${res.result?.executed || 0} simulated orders executed.`,
+        text:
+          reminders + alerts > 0
+            ? `Updated: ${reminders} new reminder${reminders === 1 ? '' : 's'}, ${alerts} alert${alerts === 1 ? '' : 's'}.`
+            : 'All caught up — everything looks good.',
       });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
-      setBusyAction('');
+      setRunning(false);
     }
-  };
+  }
 
-  const handleTogglePush = async () => {
-    setBusyAction('push');
+  async function handleToggleAll() {
+    if (bulkBusy || schedules.length === 0) return;
+    setBulkBusy(true);
     setFeedback(null);
     try {
-      if (statusData?.push?.enabled) {
-        await unsubscribeBrowserPush();
-        setFeedback({ type: 'success', text: 'Web Push notifications disabled.' });
+      if (summary.activeCount > 0) {
+        await pauseAllSchedules();
       } else {
-        await subscribeBrowserPush();
-        setFeedback({ type: 'success', text: 'Web Push notifications enabled for this device.' });
+        await resumeAllSchedules();
       }
       await loadStatus();
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
-      setBusyAction('');
+      setBulkBusy(false);
     }
-  };
+  }
 
-  const nextOcc = statusData?.next_occurrence;
-  const stage = nextOcc?.lifecycle_stage || 'OCCURRENCE_GENERATED';
-  const stageTone = STAGE_TONES[stage] || 'neutral';
+  const isLoading = schedulesLoading && schedules.length === 0;
+  const hasNoSchedules = !schedulesLoading && schedules.length === 0;
+  const allPaused = !schedulesLoading && schedules.length > 0 && summary.activeCount === 0;
 
   return (
-    <section className="space-y-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <div className="savor-eyebrow">Background Automation Engine</div>
-          <h2 className="mt-0.5 savor-section-title">Autopilot Lifecycle &amp; Web Push</h2>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={handleTogglePush}
-            loading={busyAction === 'push'}
-            disabled={loading}
-          >
-            {busyAction !== 'push' &&
-              (statusData?.push?.enabled ? (
-                <BellOff className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-              ) : (
-                <Bell className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-              ))}
-            {statusData?.push?.enabled ? 'Disable Push' : 'Enable Push'}
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={handleRunCycle}
-            loading={busyAction === 'run'}
-            disabled={loading}
-            className="bg-savor-ink hover:bg-savor-ink/90"
-          >
-            {busyAction !== 'run' && <RefreshCw className="h-4 w-4" aria-hidden="true" />}
-            {busyAction === 'run' ? 'Running...' : 'Run Cycle'}
-          </Button>
-        </div>
-      </div>
-
-      {feedback && (
-        <div
-          className={`rounded-savor-sm border px-3.5 py-2.5 text-xs font-medium ${
-            feedback.type === 'error'
-              ? 'border-savor-errorBorder bg-savor-errorBg text-savor-errorFg'
-              : 'border-savor-successBorder bg-savor-successBg text-savor-successFg'
-          }`}
-        >
-          {feedback.text}
-        </div>
-      )}
-
-      <Card className="space-y-4 p-4">
-        {loading ? (
-          <div className="text-xs text-savor-secondary">Loading automation engine status...</div>
+    <section aria-label="Autopilot status" className="space-y-2.5">
+      <Card className="p-4">
+        {isLoading ? (
+          <div className="h-10 animate-pulse rounded-savor-sm bg-savor-mutedBg" />
+        ) : hasNoSchedules ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span className="text-sm font-medium text-savor-secondary">
+              No recurring schedules active yet.
+            </span>
+            <Button size="sm" onClick={() => navigate('/create-schedule')}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Create First Schedule
+            </Button>
+          </div>
         ) : (
-          <>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <SubtleCard className="p-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-savor-muted">
+          <div className="space-y-3">
+            {/* Single-row summary strip */}
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs tabular-nums">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-savor-fg">
                   <Cpu className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-                  Worker Engine
-                </div>
-                <div className="mt-1 text-sm font-bold text-savor-fg tabular-nums">
-                  {statusData?.worker?.running ? 'Running (30s poll)' : 'On-Demand Ready'}
-                </div>
-                <div className="mt-0.5 text-xs text-savor-secondary tabular-nums">
-                  {statusData?.active_schedules_count || 0} active plans monitored
-                </div>
-              </SubtleCard>
+                  <span>Autopilot</span>
+                  <Badge tone={allPaused ? 'neutral' : statusData?.worker?.running ? 'success' : 'neutral'}>
+                    {allPaused
+                      ? 'Paused'
+                      : engineLoading
+                      ? 'Checking'
+                      : statusData?.worker?.running
+                      ? 'On'
+                      : 'Ready'}
+                  </Badge>
+                </span>
 
-              <SubtleCard className="p-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-savor-muted">
-                  <Clock className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-                  Next Processing
-                </div>
-                <div className="mt-1 text-sm font-bold text-savor-fg tabular-nums">
-                  {formatIst(statusData?.next_processing_at)}
-                </div>
-                <div className="mt-0.5 text-xs text-savor-secondary">
-                  Asia/Kolkata cutoff rules
-                </div>
-              </SubtleCard>
-
-              <SubtleCard className="p-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-savor-muted">
-                  {statusData?.failed_jobs_count > 0 ? (
-                    <AlertTriangle className="h-4 w-4 text-savor-errorFg" aria-hidden="true" />
-                  ) : (
-                    <CheckCircle2 className="h-4 w-4 text-savor-successFg" aria-hidden="true" />
+                <span className="font-semibold text-savor-fg">
+                  {summary.activeCount} Active
+                  {summary.pausedCount > 0 && (
+                    <span className="font-normal text-savor-secondary">
+                      {' '}
+                      • {summary.pausedCount} Paused
+                    </span>
                   )}
-                  Jobs &amp; Push
-                </div>
-                <div className="mt-1 text-sm font-bold text-savor-fg tabular-nums">
-                  {statusData?.failed_jobs_count || 0} failed / retrying
-                </div>
-                <div className="mt-0.5 text-xs text-savor-secondary tabular-nums">
-                  Web Push:{' '}
-                  {statusData?.push?.enabled
-                    ? `${statusData.push.active_subscriptions} device`
-                    : 'In-app fallback'}
-                </div>
-              </SubtleCard>
+                </span>
+
+                {summary.skippedCount > 0 && (
+                  <span className="text-savor-secondary">
+                    {summary.skippedCount} skipped
+                  </span>
+                )}
+
+                {summary.alerts.totalAlertSchedules > 0 && onFilterAlerts && (
+                  <button
+                    type="button"
+                    onClick={onFilterAlerts}
+                    className="inline-flex items-center gap-1 rounded-full border border-savor-warningBorder bg-savor-warningBg px-2.5 py-0.5 text-xs font-semibold text-savor-warningFg hover:opacity-90"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                    {summary.alerts.totalAlertSchedules} alert
+                    {summary.alerts.totalAlertSchedules === 1 ? '' : 's'} →
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleToggleAll}
+                  loading={bulkBusy}
+                  disabled={running || bulkBusy}
+                >
+                  {!bulkBusy &&
+                    (summary.activeCount > 0 ? (
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                    ))}
+                  {summary.activeCount > 0 ? 'Pause all' : 'Resume all'}
+                </Button>
+
+                <Link
+                  to="/notifications/preferences"
+                  aria-label="Alert settings"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-savor-sm border border-savor-border bg-savor-surface px-2.5 text-xs font-semibold text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
+                >
+                  <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Alerts</span>
+                </Link>
+
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleRefreshNow}
+                  loading={running}
+                  disabled={engineLoading}
+                >
+                  {!running && <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+                  {running ? 'Refreshing...' : 'Refresh'}
+                </Button>
+
+                <button
+                  type="button"
+                  aria-expanded={showDetails}
+                  onClick={() => setShowDetails((prev) => !prev)}
+                  className="inline-flex h-8 items-center gap-1 rounded-savor-sm px-2 text-xs font-semibold text-savor-secondary hover:bg-savor-mutedBg hover:text-savor-fg"
+                >
+                  Details
+                  {showDetails ? (
+                    <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
 
-            {nextOcc ? (
-              <div className="rounded-savor-sm border border-savor-border p-3.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Bot className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-                    <span className="text-sm font-semibold text-savor-fg">
-                      {nextOcc.schedule_title} — {nextOcc.food_name || 'Pending AI Selection'}
-                    </span>
-                  </div>
-                  <Badge tone={stageTone}>{stage}</Badge>
-                </div>
-                <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-savor-secondary tabular-nums sm:grid-cols-4">
-                  <div>
-                    <span className="font-semibold text-savor-fg">Date:</span>{' '}
-                    {nextOcc.scheduled_date}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-savor-fg">Mode:</span>{' '}
-                    {nextOcc.selection_mode === 'ai' ? 'AI Pick' : 'Fixed'}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-savor-fg">Cart:</span>{' '}
-                    {nextOcc.cart_snapshot
-                      ? `Prepared (₹${nextOcc.cart_snapshot.total_payable})`
-                      : 'Queued'}
-                  </div>
-                  <div>
-                    <span className="font-semibold text-savor-fg">Execution:</span>{' '}
-                    {nextOcc.status === 'confirmed'
-                      ? 'Confirmed (Simulated)'
-                      : 'Awaiting Confirmation'}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2 rounded-savor-sm border border-dashed border-savor-borderStrong p-3 text-xs text-savor-secondary">
-                <ShoppingBag className="h-4 w-4 text-savor-muted" aria-hidden="true" />
-                No upcoming occurrences in queue. Create or activate a schedule to start automation.
+            {allPaused && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-savor-warningBorder bg-savor-warningBg px-3.5 py-2.5 text-xs font-semibold text-savor-warningFg">
+                <span className="inline-flex items-center gap-2">
+                  <PauseCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Meals paused — enjoying a break.
+                </span>
+                <button
+                  type="button"
+                  disabled={bulkBusy}
+                  onClick={handleToggleAll}
+                  className="font-bold underline hover:opacity-80 disabled:opacity-50"
+                >
+                  Resume all
+                </button>
               </div>
             )}
 
-            {Array.isArray(statusData?.recent_jobs) && statusData.recent_jobs.length > 0 && (
-              <div>
-                <div className="mb-2 savor-eyebrow">Recent Automation History</div>
-                <div className="space-y-1.5">
-                  {statusData.recent_jobs.slice(0, 5).map((job) => (
-                    <div
-                      key={job.id}
-                      className="flex items-center justify-between rounded-savor-sm bg-savor-subtle px-3 py-2 text-xs tabular-nums"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-savor-fg">{job.job_type}</span>
-                        <span className="text-savor-secondary">({job.attempts}x)</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Badge
-                          tone={
-                            job.status === 'completed'
-                              ? 'success'
-                              : job.status === 'failed'
-                              ? 'error'
-                              : 'warning'
-                          }
-                        >
-                          {job.status}
-                        </Badge>
-                        <span className="text-savor-muted">{formatIst(job.updated_at)}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+            {feedback && (
+              <div
+                role={feedback.type === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+                className={`rounded-savor-sm border px-3 py-2 text-xs font-medium ${
+                  feedback.type === 'error'
+                    ? 'border-savor-errorBorder bg-savor-errorBg text-savor-errorFg'
+                    : 'border-savor-successBorder bg-savor-successBg text-savor-successFg'
+                }`}
+              >
+                {feedback.text}
               </div>
             )}
-          </>
+
+            {/* Plain-English human summary (no raw backend tick logs) */}
+            {showDetails && (
+              <div className="border-t border-savor-border pt-3 text-xs leading-relaxed text-savor-secondary">
+                <p>
+                  {allPaused
+                    ? 'Your meal plans are currently paused. Resume anytime to restart reminders before lunch or dinner.'
+                    : "Your next meal check runs automatically before your scheduled delivery time. You'll always get a heads-up before anything is ordered."}
+                </p>
+              </div>
+            )}
+          </div>
         )}
       </Card>
     </section>

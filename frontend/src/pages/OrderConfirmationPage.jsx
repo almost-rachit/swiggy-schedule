@@ -1,19 +1,32 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
-  BellRing,
   CheckCircle2,
-  Clock,
+  Clock3,
   RefreshCw,
+  RotateCcw,
+  Sparkles,
+  ThumbsDown,
+  ThumbsUp,
   XCircle,
 } from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
+import SwapDishModal from '../components/SwapDishModal.jsx';
+import ConfirmCelebration from '../components/ConfirmCelebration.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback.jsx';
-import { formatIstTime, getConfirmationTimeRemaining } from '../utils/istDate.js';
+import {
+  formatFriendlyMealTime,
+  formatIstTime,
+  getConfirmationTimeRemaining,
+  getTodayIstDateStr,
+} from '../utils/istDate.js';
 import Button from '../components/ui/Button.jsx';
-import { Card, SubtleCard } from '../components/ui/Card.jsx';
-import { AiBadge, Badge, StatusBadge } from '../components/ui/Badge.jsx';
+import { Card } from '../components/ui/Card.jsx';
+import { AiBadge, MealSlotBadge, StatusBadge } from '../components/ui/Badge.jsx';
+import DishPhoto from '../components/ui/DishPhoto.jsx';
+import FoodTypeBadge from '../components/ui/FoodTypeBadge.jsx';
+import BillDetailsToggle from '../components/ui/BillDetailsToggle.jsx';
 
 export default function OrderConfirmationPage() {
   const navigate = useNavigate();
@@ -24,14 +37,26 @@ export default function OrderConfirmationPage() {
     confirmationsLoading,
     confirmationsError,
     refreshConfirmations,
+    catalogueItems,
+    aiPreferences,
     confirmOrder,
     skipOrder,
     unskipOrder,
     approveAlternative,
+    regenerateOccurrence,
+    submitMealFeedback,
   } = useMealPlanner();
 
+  const [activeTab, setActiveTab] = useState('needs_okay'); // 'needs_okay' | 'coming_up' | 'past'
   const [busyId, setBusyId] = useState(null);
+  const [swapTargetOcc, setSwapTargetOcc] = useState(null);
+  const [swapping, setSwapping] = useState(false);
+  const [feedbackId, setFeedbackId] = useState(null);
   const [actionError, setActionError] = useState('');
+  const [celebrationKey, setCelebrationKey] = useState(0);
+  const [celebrationLabel, setCelebrationLabel] = useState('Confirmed!');
+
+  const todayIst = getTodayIstDateStr();
 
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return undefined;
@@ -44,42 +69,105 @@ export default function OrderConfirmationPage() {
     return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
   }, [refreshConfirmations]);
 
-  const actionable = confirmations
-    .filter((c) => c.status === 'pending_confirmation' || c.status === 'unavailable')
-    .sort((a, b) => {
-      if (a.id === highlightedOccurrenceId) return -1;
-      if (b.id === highlightedOccurrenceId) return 1;
-      return 0;
-    });
-  const resolved = confirmations.filter((c) =>
-    ['confirmed', 'skipped', 'expired'].includes(c.status)
-  );
+  const groups = useMemo(() => {
+    const needsOkay = confirmations
+      .filter((c) => c.status === 'pending_confirmation' || c.status === 'unavailable')
+      .sort((a, b) => {
+        if (a.id === highlightedOccurrenceId) return -1;
+        if (b.id === highlightedOccurrenceId) return 1;
+        return 0;
+      });
+    const comingUp = confirmations.filter(
+      (c) => c.status === 'confirmed' && c.scheduled_date >= todayIst
+    );
+    const past = confirmations.filter(
+      (c) =>
+        ['skipped', 'expired', 'cancelled'].includes(c.status) ||
+        (c.status === 'confirmed' && c.scheduled_date < todayIst)
+    );
+    return { needsOkay, comingUp, past };
+  }, [confirmations, highlightedOccurrenceId, todayIst]);
 
-  async function runAction(id, fn) {
-    if (busyId) return;
+  async function runAction(id, fn, celebrateDish = null) {
+    if (busyId || swapping || feedbackId) return;
     setActionError('');
     setBusyId(id);
     try {
       await fn(id);
+      if (celebrateDish) {
+        setCelebrationLabel(`${String(celebrateDish).split(' ')[0]} locked in!`);
+        setCelebrationKey((k) => k + 1);
+      }
     } catch (err) {
-      setActionError(err.message || 'Action failed');
+      setActionError(err.message || 'Could not update this meal.');
     } finally {
       setBusyId(null);
     }
   }
 
+  async function handlePickSwapDish(dish) {
+    if (!swapTargetOcc || swapping) return;
+    setActionError('');
+    setSwapping(true);
+    try {
+      await regenerateOccurrence(swapTargetOcc.id, dish.id);
+      setSwapTargetOcc(null);
+    } catch (err) {
+      setActionError(err.message || 'Could not swap dish');
+    } finally {
+      setSwapping(false);
+    }
+  }
+
+  async function handleSurpriseSwap() {
+    if (!swapTargetOcc || swapping) return;
+    setActionError('');
+    setSwapping(true);
+    try {
+      await regenerateOccurrence(swapTargetOcc.id);
+      setSwapTargetOcc(null);
+    } catch (err) {
+      setActionError(err.message || 'Could not swap dish');
+    } finally {
+      setSwapping(false);
+    }
+  }
+
+  async function handleFeedback(foodItemId, action, occurrenceId) {
+    if (busyId || swapping || feedbackId) return;
+    setActionError('');
+    setFeedbackId(occurrenceId);
+    try {
+      await submitMealFeedback({ foodItemId, action, occurrenceId });
+    } catch (err) {
+      setActionError(err.message || 'Could not save feedback');
+    } finally {
+      setFeedbackId(null);
+    }
+  }
+
+  const tabs = [
+    { id: 'needs_okay', label: 'Needs your okay', count: groups.needsOkay.length },
+    { id: 'coming_up', label: 'Coming up', count: groups.comingUp.length },
+    { id: 'past', label: 'Past & skipped', count: groups.past.length },
+  ];
+
+  const activeList =
+    activeTab === 'coming_up'
+      ? groups.comingUp
+      : activeTab === 'past'
+      ? groups.past
+      : groups.needsOkay;
+
   return (
-    <main className="mx-auto max-w-4xl space-y-6 px-4 pb-24 pt-7 lg:px-8 lg:pb-12">
+    <main className="relative w-full min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
+      <ConfirmCelebration triggerKey={celebrationKey} label={celebrationLabel} />
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Badge tone="primary">
-            <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
-            30-Minute Pre-Order Confirmation
-          </Badge>
-          <h1 className="mt-2 savor-page-title">Order Confirmations</h1>
-          <p className="mt-1 text-xs text-savor-secondary sm:text-sm">
-            Nothing is ordered unless you explicitly confirm. Skip any day with one tap, or approve
-            a safe alternative if an item becomes unavailable.
+          <h1 className="savor-page-title">Order Confirmations</h1>
+          <p className="mt-1 text-sm text-savor-secondary">
+            Pick, swap, or skip — nothing orders until you say so.
           </p>
         </div>
 
@@ -97,10 +185,46 @@ export default function OrderConfirmationPage() {
         </Button>
       </div>
 
+      {/* Quick Consumer Filter Tabs */}
+      <div
+        role="tablist"
+        aria-label="Filter confirmations"
+        className="flex flex-wrap gap-2"
+      >
+        {tabs.map((tab) => {
+          const selected = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors tabular-nums ${
+                selected
+                  ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                  : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle hover:text-savor-fg'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-xs font-bold leading-none ${
+                  selected
+                    ? 'bg-savor-surface/80 text-savor-softFg'
+                    : 'bg-savor-mutedBg text-savor-muted'
+                }`}
+              >
+                {tab.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {actionError && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-savor-sm border border-savor-errorBorder bg-savor-errorBg px-4 py-3 text-xs font-medium text-savor-errorFg"
+          className="flex items-center gap-2 rounded-2xl border border-savor-errorBorder bg-savor-errorBg px-4 py-3 text-xs font-medium text-savor-errorFg"
         >
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{actionError}</span>
@@ -108,230 +232,324 @@ export default function OrderConfirmationPage() {
       )}
 
       {confirmationsLoading ? (
-        <LoadingState message="Checking pending confirmations and notifications..." />
+        <LoadingState message="Checking your upcoming meals..." />
       ) : confirmationsError ? (
         <ErrorState
-          title="Could not load confirmations"
+          title="Could not load meals"
           description={confirmationsError}
           onRetry={refreshConfirmations}
         />
+      ) : activeList.length === 0 ? (
+        <EmptyState
+          title={
+            activeTab === 'needs_okay'
+              ? 'All caught up — your upcoming meals are sorted.'
+              : activeTab === 'coming_up'
+              ? 'Nothing confirmed just yet'
+              : 'No past or skipped meals yet'
+          }
+          description={
+            activeTab === 'needs_okay'
+              ? 'Check your confirmed lineup or head to Order History anytime.'
+              : activeTab === 'coming_up'
+              ? 'Confirm a meal from "Needs your okay" to see it lined up here.'
+              : 'Meals you skip or finish will show up right here.'
+          }
+          actionLabel={activeTab === 'needs_okay' ? 'View order history' : 'Needs your okay'}
+          onAction={() =>
+            activeTab === 'needs_okay' ? navigate('/history') : setActiveTab('needs_okay')
+          }
+        />
       ) : (
-        <>
-          <section className="space-y-4">
-            <h2 className="savor-eyebrow tabular-nums">
-              Awaiting Your Decision ({actionable.length})
-            </h2>
+        <div className="space-y-4">
+          {activeList.map((item) => {
+            const food = item.food_item;
+            const pricing = item.pricing;
+            const altFood = item.alternative_food_item;
+            const altPricing = item.alternative_pricing;
+            const isFallback = item.status === 'unavailable';
+            const isConfirmed = item.status === 'confirmed';
+            const isSkipped = item.status === 'skipped';
+            const isPending = item.status === 'pending_confirmation';
+            const isBusy = busyId === item.id;
+            const rem = getConfirmationTimeRemaining(item.confirmation_deadline);
+            const canAddBack = isSkipped && rem && !rem.expired;
+            const friendlyWhen = formatFriendlyMealTime(
+              item.scheduled_date,
+              item.preferred_time
+            );
+            const deadlineTime = formatIstTime(item.confirmation_deadline, item.timezone)
+              .toUpperCase()
+              .replace(/\s+/g, ' ')
+              .trim();
+            const isLiked = Boolean(
+              food?.id && (aiPreferences.likedFoodIds || []).includes(food.id)
+            );
+            const isDisliked = Boolean(
+              food?.id && (aiPreferences.dislikedFoodIds || []).includes(food.id)
+            );
+            const reasonLine =
+              (Array.isArray(item.ai_reasoning) && item.ai_reasoning[0]) ||
+              item.ai_explanation ||
+              '';
 
-            {actionable.length === 0 ? (
-              <EmptyState
-                title="All caught up!"
-                description="No pending meal confirmations right now. Check your Order History or create a new schedule."
-                actionLabel="View Order History"
-                onAction={() => navigate('/history')}
-              />
-            ) : (
-              <div className="space-y-4">
-                {actionable.map((item) => {
-                  const food = item.food_item;
-                  const pricing = item.pricing;
-                  const altFood = item.alternative_food_item;
-                  const altPricing = item.alternative_pricing;
-                  const isFallback = item.status === 'unavailable';
-                  const notifStatus = item.notification?.status || 'pending';
-                  const isBusy = busyId === item.id;
-                  const rem = getConfirmationTimeRemaining(item.confirmation_deadline);
+            return (
+              <Card
+                key={item.id}
+                as="article"
+                interactive={isPending || isFallback}
+                className={`group p-4 sm:p-5 ${
+                  isFallback ? 'border-savor-warningBorder' : ''
+                }`}
+              >
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                  {/* Dish Photo */}
+                  <DishPhoto
+                    dish={food || item.schedule_title}
+                    className="h-20 w-20 rounded-2xl sm:h-[84px] sm:w-[84px]"
+                  />
 
-                  return (
-                    <Card
-                      key={item.id}
-                      as="article"
-                      className={`p-5 ${
-                        isFallback ? 'border-savor-warningBorder' : ''
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-bold text-savor-fg">
-                            {item.schedule_title}
-                          </span>
-                          {item.selection_mode === 'ai' && <AiBadge />}
-                          <Badge tone="neutral">Simulated Order</Badge>
-                          <Badge
-                            tone={
-                              notifStatus === 'sent'
-                                ? 'success'
-                                : notifStatus === 'failed'
-                                ? 'error'
-                                : 'warning'
+                  {/* Main Details */}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <MealSlotBadge mealType={item.meal_type} />
+                        {item.selection_mode === 'ai' && (
+                          <AiBadge
+                            label={
+                              item.ai_source === 'user_swap' ? 'Your pick' : 'Smart pick'
                             }
-                            className="uppercase"
-                          >
-                            Notif: {notifStatus}
-                          </Badge>
-                        </div>
-
-                        <Badge tone="warning" className="tabular-nums">
-                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                          {item.scheduled_date} • Est. {item.preferred_time} ({item.timezone})
-                        </Badge>
+                          />
+                        )}
+                        <StatusBadge status={item.status} />
                       </div>
 
-                      <SubtleCard className="mt-4 flex flex-col justify-between gap-4 p-4 sm:flex-row sm:items-center">
-                        <div>
-                          <div className="flex flex-wrap items-center gap-2 text-base font-bold text-savor-fg">
-                            <span>{food?.name || 'No Eligible Meal Assigned'}</span>
-                            {isFallback && <Badge tone="error">Unavailable</Badge>}
+                      <BillDetailsToggle
+                        pricing={isFallback ? null : pricing}
+                        totalAmount={item.total_amount}
+                        size="md"
+                        align="right"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <FoodTypeBadge dish={food} size="md" />
+                      <h3 className="truncate text-base font-bold text-savor-fg sm:text-lg">
+                        {food?.name || item.schedule_title || 'Scheduled Meal'}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-savor-secondary tabular-nums">
+                      <span className="font-semibold text-savor-fg">
+                        {food?.restaurant_name || 'Partner Restaurant'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock3 className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
+                        {friendlyWhen}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {item.payment_method === 'cod'
+                          ? 'Cash on Delivery'
+                          : 'UPI / Online'}
+                      </span>
+                    </div>
+
+                    {isPending && deadlineTime && (
+                      <p className="text-xs font-medium text-savor-warningFg tabular-nums">
+                        Reply by {deadlineTime}
+                        {rem && !rem.expired ? ` · ${rem.label}` : ''}
+                      </p>
+                    )}
+
+                    {item.selection_mode === 'ai' && reasonLine && !isFallback && (
+                      <div className="inline-flex items-center gap-1.5 rounded-xl bg-savor-aiBg/70 px-2.5 py-1 text-xs font-medium text-savor-aiFg">
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{reasonLine}</span>
+                      </div>
+                    )}
+
+                    {item.price_changed && (
+                      <p className="text-xs font-semibold text-savor-warningFg tabular-nums">
+                        Price updated from ₹{item.previous_total_amount} to ₹
+                        {pricing?.total_payable}.
+                      </p>
+                    )}
+
+                    {isFallback && altFood && altPricing && (
+                      <div className="mt-2 flex items-center gap-3 rounded-2xl border border-savor-warningBorder bg-savor-warningBg p-3">
+                        <DishPhoto dish={altFood} className="h-12 w-12 rounded-xl" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-savor-warningFg">
+                            Sold out — suggested swap
                           </div>
-                          <div className="mt-0.5 text-xs text-savor-secondary tabular-nums">
-                            {food?.restaurant_name || 'Partner Restaurant'} • Confirm by{' '}
-                            {formatIstTime(item.confirmation_deadline, item.timezone)} (
-                            {item.timezone || 'Asia/Kolkata'})
-                            {rem ? ` • ${rem.label}` : ''}
+                          <div className="flex items-center gap-1.5 text-sm font-bold text-savor-fg">
+                            <FoodTypeBadge dish={altFood} />
+                            <span className="truncate">{altFood.name}</span>
                           </div>
-                          {item.price_changed && (
-                            <div className="mt-1 text-xs font-semibold text-savor-warningFg tabular-nums">
-                              Live catalogue price updated from ₹{item.previous_total_amount} to ₹
-                              {pricing?.total_payable}.
-                            </div>
-                          )}
-                          <div className="mt-1 text-xs font-semibold text-savor-secondary">
-                            Payment:{' '}
-                            {item.payment_method === 'cod'
-                              ? 'Cash on Delivery'
-                              : 'UPI / Online (Demo Preference — Simulated)'}
+                          <div className="text-xs text-savor-secondary tabular-nums">
+                            {altFood.restaurant_name} · ₹{altPricing.total_payable}
                           </div>
                         </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
 
-                        {pricing && !isFallback && (
-                          <div className="text-left text-xs tabular-nums sm:text-right">
-                            <div className="text-lg font-bold text-savor-fg">
-                              ₹{pricing.total_payable}
-                            </div>
-                            <div className="text-xs text-savor-secondary">
-                              Item ₹{pricing.item_price} + Delivery ₹{pricing.delivery_fee} +
-                              Platform ₹{pricing.platform_fee}
-                            </div>
-                          </div>
-                        )}
-                      </SubtleCard>
-
-                      {item.ai_explanation && (
-                        <p className="mt-3 text-xs leading-relaxed text-savor-secondary">
-                          {item.ai_explanation}
-                        </p>
-                      )}
-
-                      {isFallback && altFood && altPricing && (
-                        <div className="mt-4 rounded-savor-sm border border-savor-warningBorder bg-savor-warningBg p-4">
-                          <div className="flex items-center gap-2 text-xs font-bold text-savor-warningFg">
-                            <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                            Suggested Alternative (Approval Required — No Silent Substitution)
-                          </div>
-                          <div className="mt-2 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                            <div>
-                              <div className="text-sm font-bold text-savor-fg">
-                                {altFood.name}
-                              </div>
-                              <div className="text-xs text-savor-secondary">
-                                {altFood.restaurant_name}
-                              </div>
-                            </div>
-                            <div className="text-xs font-bold tabular-nums text-savor-fg">
-                              ₹{altPricing.total_payable} (Item ₹{altPricing.item_price} + Fees ₹
-                              {altPricing.fees_total})
-                            </div>
-                          </div>
-                        </div>
-                      )}
-
-                      <div className="mt-4 flex flex-wrap justify-end gap-2.5">
+                {/* Action Footer */}
+                {(isPending || isFallback || canAddBack || (item.selection_mode === 'ai' && food?.id) || isConfirmed) && (
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-savor-border pt-3">
+                    {/* Left: Swap & Like/Avoid */}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {isPending && item.selection_mode === 'ai' && (
                         <Button
                           variant="secondary"
-                          disabled={Boolean(busyId)}
-                          onClick={() => runAction(item.id, skipOrder)}
+                          size="sm"
+                          disabled={Boolean(busyId) || swapping}
+                          onClick={() => setSwapTargetOcc(item)}
+                          className="border-savor-aiBorder bg-savor-surface text-savor-aiFg"
                         >
-                          <XCircle className="h-4 w-4" aria-hidden="true" />
-                          Skip Today
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          Swap dish
                         </Button>
-
-                        {isFallback && altFood && altPricing ? (
+                      )}
+                      {item.selection_mode === 'ai' && food?.id && !isFallback && (
+                        <>
                           <Button
-                            loading={isBusy}
-                            disabled={Boolean(busyId) && !isBusy}
-                            onClick={() => runAction(item.id, approveAlternative)}
+                            variant="ghost"
+                            size="sm"
+                            disabled={Boolean(feedbackId) || swapping}
+                            onClick={() =>
+                              handleFeedback(food.id, isLiked ? 'clear' : 'like', item.id)
+                            }
+                            aria-pressed={isLiked}
+                            aria-label={isLiked ? 'Remove like' : `Like ${food.name}`}
+                            className={
+                              isLiked
+                                ? 'bg-savor-successBg text-savor-successFg'
+                                : 'text-savor-secondary'
+                            }
                           >
-                            {!isBusy && <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
-                            <span className="tabular-nums">
-                              Approve Alternative (₹{altPricing.total_payable})
+                            <ThumbsUp className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">{isLiked ? 'Liked' : 'Like'}</span>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={Boolean(feedbackId) || swapping}
+                            onClick={() =>
+                              handleFeedback(
+                                food.id,
+                                isDisliked ? 'clear' : 'dislike',
+                                item.id
+                              )
+                            }
+                            aria-pressed={isDisliked}
+                            aria-label={isDisliked ? 'Stop avoiding' : `Avoid ${food.name}`}
+                            className={
+                              isDisliked
+                                ? 'bg-savor-errorBg text-savor-errorFg'
+                                : 'text-savor-secondary'
+                            }
+                          >
+                            <ThumbsDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span className="hidden sm:inline">
+                              {isDisliked ? 'Avoided' : 'Avoid'}
                             </span>
                           </Button>
-                        ) : (
-                          <Button
-                            loading={isBusy}
-                            disabled={!food || (Boolean(busyId) && !isBusy)}
-                            onClick={() => runAction(item.id, confirmOrder)}
-                          >
-                            {!isBusy && <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
-                            Confirm Order (Simulated)
-                          </Button>
-                        )}
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+                        </>
+                      )}
+                    </div>
 
-          {resolved.length > 0 && (
-            <section className="space-y-3 pt-2">
-              <h2 className="savor-eyebrow tabular-nums">
-                Completed / Missed Decisions ({resolved.length})
-              </h2>
-              <div className="space-y-2">
-                {resolved.map((item) => {
-                  const isConfirmed = item.status === 'confirmed';
-                  const isSkipped = item.status === 'skipped';
-                  const rem = getConfirmationTimeRemaining(item.confirmation_deadline);
-                  const canUnskip = isSkipped && rem && !rem.expired;
-                  return (
-                    <Card
-                      key={item.id}
-                      className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs"
-                    >
-                      <div className="tabular-nums">
-                        <span className="font-semibold text-savor-fg">
-                          {item.food_item?.name || 'Scheduled Meal'}
-                        </span>
-                        <span className="ml-2 text-savor-secondary">
-                          ({item.scheduled_date} • {item.preferred_time})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {canUnskip && (
+                    {/* Right: Primary Decision Actions */}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canAddBack && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={Boolean(busyId) && !isBusy}
+                          onClick={() => runAction(item.id, unskipOrder)}
+                        >
+                          {!isBusy && <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
+                          Add back
+                        </Button>
+                      )}
+
+                      {(isPending || isFallback) && (
+                        <>
                           <Button
                             variant="secondary"
                             size="sm"
-                            loading={busyId === item.id}
-                            disabled={Boolean(busyId) && busyId !== item.id}
-                            onClick={() => runAction(item.id, unskipOrder)}
+                            disabled={Boolean(busyId)}
+                            onClick={() => runAction(item.id, skipOrder)}
                           >
-                            Unskip
+                            <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                            Skip
                           </Button>
-                        )}
-                        <StatusBadge
-                          status={item.status}
-                          labelOverride={isConfirmed ? 'Confirmed (Simulated)' : undefined}
-                        />
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-        </>
+
+                          {isFallback && altFood && altPricing ? (
+                            <Button
+                              size="sm"
+                              loading={isBusy}
+                              disabled={Boolean(busyId) && !isBusy}
+                              onClick={() =>
+                                runAction(item.id, approveAlternative, altFood.name)
+                              }
+                            >
+                              {!isBusy && (
+                                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                              )}
+                              <span className="tabular-nums">
+                                Swap &amp; confirm (₹{altPricing.total_payable})
+                              </span>
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              loading={isBusy}
+                              disabled={!food || (Boolean(busyId) && !isBusy)}
+                              onClick={() =>
+                                runAction(item.id, confirmOrder, food?.name || 'Meal')
+                              }
+                            >
+                              {!isBusy && (
+                                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                              )}
+                              Confirm meal
+                            </Button>
+                          )}
+                        </>
+                      )}
+
+                      {isConfirmed && (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-savor-successFg">
+                          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                          All set
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
       )}
+
+      {/* Visual Swap Dish Modal */}
+      <SwapDishModal
+        open={Boolean(swapTargetOcc)}
+        onClose={() => setSwapTargetOcc(null)}
+        currentDish={swapTargetOcc?.food_item || null}
+        catalogueItems={catalogueItems}
+        budgetCap={swapTargetOcc?.ai_budget || aiPreferences.dailyBudget}
+        dietaryType={aiPreferences.dietaryType}
+        busy={swapping}
+        onPickDish={handlePickSwapDish}
+        onSurpriseMe={handleSurpriseSwap}
+      />
     </main>
   );
 }

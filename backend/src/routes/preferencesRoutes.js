@@ -1,10 +1,17 @@
 import { Router } from 'express';
 import { scheduleStore } from '../db/scheduleStore.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
-import { ValidationError } from '../services/scheduleService.js';
+import { sanitizeStringArray } from '../utils/sanitize.js';
+import {
+  refreshPendingAiOccurrencesForUser,
+  ValidationError,
+} from '../services/scheduleService.js';
 
 const router = Router();
 router.use(requireAuth);
+
+const VALID_DIETARY_TYPES = ['veg', 'non_veg', 'eggetarian', 'vegan', 'any'];
+const VALID_SPICE_LEVELS = ['mild', 'medium', 'spicy'];
 
 router.get('/', async (req, res, next) => {
   try {
@@ -21,15 +28,23 @@ router.put('/', async (req, res, next) => {
   try {
     const {
       dietary_type,
+      spice_level,
       preferred_cuisines,
       disliked_items,
+      liked_food_ids,
+      disliked_food_ids,
       daily_budget,
       meal_type,
       variety_preference,
     } = req.body || {};
 
-    if (!['veg', 'non_veg', 'any'].includes(dietary_type)) {
-      throw new ValidationError("dietary_type must be 'veg', 'non_veg', or 'any'");
+    if (!VALID_DIETARY_TYPES.includes(dietary_type)) {
+      throw new ValidationError(
+        "dietary_type must be 'veg', 'non_veg', 'eggetarian', 'vegan', or 'any'"
+      );
+    }
+    if (spice_level !== undefined && !VALID_SPICE_LEVELS.includes(spice_level)) {
+      throw new ValidationError("spice_level must be 'mild', 'medium', or 'spicy'");
     }
     const budgetNum = Number(daily_budget);
     if (
@@ -53,12 +68,33 @@ router.put('/', async (req, res, next) => {
       );
     }
 
+    const existing = await scheduleStore.getFoodPreferences(req.user.id, {
+      dbClient: req.dbClient,
+    });
+
     const preferences = await scheduleStore.upsertFoodPreferences(
       req.user.id,
       {
         dietary_type,
-        preferred_cuisines: Array.isArray(preferred_cuisines) ? preferred_cuisines : [],
-        disliked_items: Array.isArray(disliked_items) ? disliked_items : [],
+        spice_level: spice_level || existing.spice_level || 'medium',
+        preferred_cuisines: sanitizeStringArray(preferred_cuisines, {
+          maxItems: 20,
+          maxItemLength: 40,
+        }),
+        disliked_items: sanitizeStringArray(disliked_items, {
+          maxItems: 50,
+          maxItemLength: 60,
+        }),
+        liked_food_ids: sanitizeStringArray(
+          Array.isArray(liked_food_ids) ? liked_food_ids : existing.liked_food_ids || [],
+          { maxItems: 100, maxItemLength: 80 }
+        ),
+        disliked_food_ids: sanitizeStringArray(
+          Array.isArray(disliked_food_ids)
+            ? disliked_food_ids
+            : existing.disliked_food_ids || [],
+          { maxItems: 100, maxItemLength: 80 }
+        ),
         daily_budget: budgetNum,
         meal_type: meal_type || 'lunch',
         variety_preference: variety_preference || 'balanced',
@@ -66,7 +102,12 @@ router.put('/', async (req, res, next) => {
       { dbClient: req.dbClient }
     );
 
-    res.json({ preferences });
+    const refreshed = await refreshPendingAiOccurrencesForUser(req.user.id);
+
+    res.json({
+      preferences,
+      refreshed_occurrences_count: refreshed.length,
+    });
   } catch (err) {
     next(err);
   }

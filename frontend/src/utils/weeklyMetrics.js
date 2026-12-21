@@ -1,3 +1,4 @@
+import { PLATFORM_FEE } from './constants.js';
 import {
   addDaysToDateStr,
   getSundayOfWeek,
@@ -5,13 +6,41 @@ import {
   getWeekdayFromDateStr,
 } from './istDate.js';
 
+function isScheduleActiveOnDate(schedule, dateStr, weekday) {
+  if (!schedule || !schedule.active) return false;
+  if (!Array.isArray(schedule.weekdays) || !schedule.weekdays.includes(weekday)) return false;
+  if (schedule.startDate && dateStr < schedule.startDate) return false;
+  if (schedule.endDate && dateStr > schedule.endDate) return false;
+  return true;
+}
+
+function resolveScheduleEstimatedMealCost(schedule, getCatalogueItemById, aiPreferences) {
+  if (!schedule) return 0;
+  if (schedule.selectionMode === 'fixed') {
+    const live =
+      getCatalogueItemById && schedule.fixedFoodId
+        ? getCatalogueItemById(schedule.fixedFoodId)
+        : null;
+    const raw = live || schedule.fixedFoodItem;
+    if (!raw) return 0;
+    return (
+      live?.totalPayable ??
+      raw.total_payable ??
+      Number(raw.price || 0) + Number(raw.delivery_fee ?? 15) + PLATFORM_FEE
+    );
+  }
+  return Number(schedule.aiBudget || aiPreferences?.dailyBudget || 150);
+}
+
 /**
- * Computes weekly overview metrics and chronological upcoming meals
- * using Asia/Kolkata week boundaries (Sunday through Saturday).
+ * Computes weekly overview metrics, skipped count, estimated weekly spend,
+ * and chronological upcoming meals using Asia/Kolkata week boundaries (Sunday..Saturday).
  */
 export function computeWeeklyOverview({
   schedules = [],
   confirmations = [],
+  aiPreferences = null,
+  getCatalogueItemById = null,
   now = new Date(),
 }) {
   const todayStr = getTodayIstDateStr(now);
@@ -19,17 +48,18 @@ export function computeWeeklyOverview({
   const weekEndStr = addDaysToDateStr(weekStartStr, 6);
   const weekDates = Array.from({ length: 7 }, (_, i) => addDaysToDateStr(weekStartStr, i));
 
-  // Deduplicate occurrences by id
   const uniqueOccurrences = Array.from(
-    new Map(confirmations.map((c) => [c.id, c])).values()
+    new Map((confirmations || []).map((c) => [c.id, c])).values()
   );
 
   const weekOccurrences = uniqueOccurrences.filter(
     (c) => c.scheduled_date >= weekStartStr && c.scheduled_date <= weekEndStr
   );
 
-  // Count projected active schedule days in [todayStr..weekEndStr] not yet materialized
-  let projectedRemainingCount = 0;
+  let projectedUpcomingCount = 0;
+  let projectedSkippedCount = 0;
+  let projectedSpend = 0;
+
   for (const dateStr of weekDates) {
     if (dateStr < todayStr) continue;
     const weekday = getWeekdayFromDateStr(dateStr);
@@ -38,29 +68,52 @@ export function computeWeeklyOverview({
         .filter((o) => o.scheduled_date === dateStr)
         .map((o) => o.schedule_id)
     );
+
     for (const s of schedules) {
-      if (
-        s.active &&
-        Array.isArray(s.weekdays) &&
-        s.weekdays.includes(weekday) &&
-        !existingSchedIds.has(s.id)
-      ) {
-        projectedRemainingCount += 1;
+      if (!isScheduleActiveOnDate(s, dateStr, weekday)) continue;
+      if (existingSchedIds.has(s.id)) continue;
+
+      const isSkipped = Array.isArray(s.skippedDates) && s.skippedDates.includes(dateStr);
+      if (isSkipped) {
+        projectedSkippedCount += 1;
+      } else {
+        projectedUpcomingCount += 1;
+        projectedSpend += resolveScheduleEstimatedMealCost(
+          s,
+          getCatalogueItemById,
+          aiPreferences
+        );
       }
     }
   }
 
-  const confirmedCount = weekOccurrences.filter((o) => o.status === 'confirmed').length;
-  const actionableCount = weekOccurrences.filter(
+  const confirmedOccurrences = weekOccurrences.filter((o) => o.status === 'confirmed');
+  const actionableOccurrences = weekOccurrences.filter(
     (o) => o.status === 'pending_confirmation' || o.status === 'unavailable'
-  ).length;
+  );
+  const skippedOccurrences = weekOccurrences.filter((o) => o.status === 'skipped');
 
-  const totalScheduledThisWeek = weekOccurrences.length + projectedRemainingCount;
-  const remainingThisWeek = actionableCount + projectedRemainingCount;
+  const confirmedCount = confirmedOccurrences.length;
+  const actionableCount = actionableOccurrences.length;
+  const skippedCount = skippedOccurrences.length + projectedSkippedCount;
+  const upcomingCount = actionableCount + projectedUpcomingCount;
+
+  const totalScheduledThisWeek = confirmedCount + upcomingCount;
+  const remainingThisWeek = upcomingCount;
   const completionPercent =
     totalScheduledThisWeek > 0
       ? Math.round((confirmedCount / totalScheduledThisWeek) * 100)
       : 0;
+
+  const confirmedSpend = confirmedOccurrences.reduce(
+    (sum, o) => sum + Number(o.pricing?.total_payable ?? o.total_amount ?? 0),
+    0
+  );
+  const actionableSpend = actionableOccurrences.reduce(
+    (sum, o) => sum + Number(o.pricing?.total_payable ?? o.total_amount ?? 0),
+    0
+  );
+  const estimatedWeeklySpend = Math.round(confirmedSpend + actionableSpend + projectedSpend);
 
   // Chronological upcoming meals (today onward, sorted by date then preferred_time)
   const upcomingMeals = uniqueOccurrences
@@ -77,8 +130,11 @@ export function computeWeeklyOverview({
     weekEndStr,
     totalScheduledThisWeek,
     confirmedCount,
+    upcomingCount,
+    skippedCount,
     remainingThisWeek,
     completionPercent,
+    estimatedWeeklySpend,
     upcomingMeals,
   };
 }

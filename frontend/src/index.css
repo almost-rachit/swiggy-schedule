@@ -3,6 +3,8 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
+
   /* Savor Surface & Canvas Tokens */
   --savor-bg: #fbfaf7;
   --savor-surface: #ffffff;
@@ -10,19 +12,46 @@
   --savor-muted: #f2efe8;
   --savor-hover: #eae6dc;
   --savor-ink-surface: #262622;
+  --savor-overlay: rgba(38, 38, 34, 0.4);
 
-  /* Savor Typography Tokens */
+  /* Savor Typography Tokens (WCAG 2.1 AA >= 4.5:1 on light & muted surfaces) */
   --savor-fg: #262622;
-  --savor-fg-secondary: #55544c;
-  --savor-fg-muted: #6e6d65;
+  --savor-fg-secondary: #525149;
+  --savor-fg-muted: #5f5e56;
   --savor-fg-inverse: #ffffff;
 
   /* Savor Brand Accent Tokens */
-  --savor-primary: #ee5b35;
-  --savor-primary-hover: #dc4c27;
+  --savor-primary: #c93f1c;
+  --savor-primary-hover: #b33616;
   --savor-primary-tint: #fff1ed;
   --savor-primary-tint-strong: #fce2d9;
-  --savor-primary-fg: #c9411e;
+  --savor-primary-fg: #b93818;
+
+  /* Savor Subtle Light-Orange Selection & Today Tokens */
+  --savor-soft-bg: #ffe7db;
+  --savor-soft-border: #eba080;
+  --savor-soft-fg: #9c2f12;
+  --savor-today-bg: #fff5ee;
+  --savor-today-border: #efc0ab;
+
+  /* Savor Warm Produce Icon Tokens (strictly Savor-primary warm tones) */
+  --savor-veggie-base: #e25328;
+  --savor-veggie-light: #f38457;
+  --savor-veggie-deep: #be3b17;
+  --savor-veggie-stem: #9e3214;
+
+  /* Savor Ambient Dotted-Blur Atmosphere */
+  --savor-dot-color: rgba(38, 38, 34, 0.08);
+  --savor-glow-primary: rgba(217, 72, 35, 0.09);
+  --savor-glow-secondary: rgba(243, 132, 87, 0.08);
+  --savor-glow-opacity: 1;
+
+  /* Savor Shadows */
+  --savor-shadow-sm: 0 1px 2px rgba(38, 38, 34, 0.05);
+  --savor-shadow-card: 0 2px 10px rgba(38, 38, 34, 0.035);
+  --savor-shadow-card-hover: 0 6px 20px rgba(38, 38, 34, 0.065);
+  --savor-shadow-popover: 0 10px 28px rgba(38, 38, 34, 0.11);
+  --savor-shadow-modal: 0 20px 44px rgba(38, 38, 34, 0.18);
 
   /* Savor Border Tokens */
   --savor-border: #eceae3;
@@ -53,6 +82,14 @@
   --savor-error-solid: #c92a2a;
   --savor-error-solid-hover: #a61e1e;
 
+  /* Savor Veg / Non-Veg Food Mark Tokens (crisp high-contrast marks) */
+  --savor-veg: #0f8a3c;
+  --savor-veg-bg: #e7f8ed;
+  --savor-nonveg: #b42318;
+  --savor-nonveg-bg: #fdecec;
+  --savor-egg: #b45309;
+  --savor-egg-bg: #fef3d6;
+
   /* Savor Profile Avatar Accent */
   --savor-avatar-bg: #efd9c9;
   --savor-avatar-fg: #854b27;
@@ -61,6 +98,104 @@
   --savor-radius-sm: 10px;
   --savor-radius-md: 13px;
   --savor-radius-lg: 16px;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Warm Espresso / Charcoal Savor Dark Surfaces */
+  --savor-bg: #161412;
+  --savor-surface: #1f1c19;
+  --savor-subtle: #27231f;
+  --savor-muted: #2f2a25;
+  --savor-hover: #3a342d;
+  --savor-ink-surface: #f4f1ec;
+  --savor-overlay: rgba(8, 7, 6, 0.68);
+
+  /* High-contrast Warm Typography (WCAG 2.1 AA >= 4.5:1 across all surfaces) */
+  --savor-fg: #f4f1ec;
+  --savor-fg-secondary: #cbc5bc;
+  --savor-fg-muted: #a69e93;
+  --savor-fg-inverse: #ffffff;
+
+  /* Warm Brand Accents calibrated for Dark Surfaces */
+  --savor-primary: #c93f1c;
+  --savor-primary-hover: #dc4b25;
+  --savor-primary-tint: #352019;
+  --savor-primary-tint-strong: #47281e;
+  --savor-primary-fg: #ff8e6b;
+
+  /* Subtle Warm Selection & Today Tokens (Dark) */
+  --savor-soft-bg: #3b2219;
+  --savor-soft-border: #874730;
+  --savor-soft-fg: #ffa785;
+  --savor-today-bg: #281914;
+  --savor-today-border: #633726;
+
+  /* Warm Produce Icons on Dark Surfaces */
+  --savor-veggie-base: #f06a3e;
+  --savor-veggie-light: #ff9c73;
+  --savor-veggie-deep: #c9461f;
+  --savor-veggie-stem: #ff8559;
+
+  /* Ambient Dotted-Blur Atmosphere (Dark) */
+  --savor-dot-color: rgba(244, 241, 236, 0.065);
+  --savor-glow-primary: rgba(232, 92, 52, 0.14);
+  --savor-glow-secondary: rgba(255, 142, 107, 0.08);
+  --savor-glow-opacity: 0.9;
+
+  /* Calibrated Dark Elevation Shadows */
+  --savor-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --savor-shadow-card: 0 2px 12px rgba(0, 0, 0, 0.28);
+  --savor-shadow-card-hover: 0 8px 24px rgba(0, 0, 0, 0.38);
+  --savor-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.48);
+  --savor-shadow-modal: 0 24px 52px rgba(0, 0, 0, 0.62);
+
+  /* Dark Borders */
+  --savor-border: #332e29;
+  --savor-border-strong: #4a423a;
+  --savor-input: #3e3730;
+
+  /* Savor AI Sage Accent (Dark) */
+  --savor-ai-bg: #1d291b;
+  --savor-ai-border: #31462e;
+  --savor-ai-fg: #b3d6a7;
+
+  /* Semantic Status Tokens (Dark) */
+  --savor-success-bg: #15281d;
+  --savor-success-border: #244c35;
+  --savor-success-fg: #84dfa8;
+
+  --savor-warning-bg: #2c2112;
+  --savor-warning-border: #543c1a;
+  --savor-warning-fg: #f8c66d;
+
+  --savor-info-bg: #172233;
+  --savor-info-border: #2a3e5e;
+  --savor-info-fg: #93b9ff;
+
+  --savor-error-bg: #311919;
+  --savor-error-border: #5c2828;
+  --savor-error-fg: #ffa4a4;
+  --savor-error-solid: #c92a2a;
+  --savor-error-solid-hover: #e03131;
+
+  /* Veg / Non-Veg Food Mark Tokens (Dark) */
+  --savor-veg: #34d399;
+  --savor-veg-bg: #102a1d;
+  --savor-nonveg: #f87171;
+  --savor-nonveg-bg: #361918;
+  --savor-egg: #fbbf24;
+  --savor-egg-bg: #33240a;
+
+  /* Avatar (Dark) */
+  --savor-avatar-bg: #402c22;
+  --savor-avatar-fg: #f2c4a5;
+}
+
+/* Guarantee WCAG 2.1 AA (>= 4.5:1) for orange text/links/prices on dark surfaces */
+:root[data-theme='dark'] .text-savor-primary {
+  color: var(--savor-primary-fg);
 }
 
 @layer base {
@@ -74,6 +209,7 @@
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 240ms ease, color 200ms ease;
   }
 
   button,
@@ -82,7 +218,7 @@
   select,
   textarea {
     &:focus-visible {
-      outline: 2px solid var(--savor-primary);
+      outline: 2px solid var(--savor-soft-border);
       outline-offset: 2px;
     }
   }
@@ -100,5 +236,476 @@
   }
   .savor-card-title {
     @apply text-base font-semibold text-savor-fg;
+  }
+}
+
+/* ============================================================================
+ * Subtle Dotted-Blur Ambient Atmosphere (Pure CSS, GPU-composited)
+ * ============================================================================ */
+.savor-ambient-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.savor-dot-matrix {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--savor-dot-color) 1.05px, transparent 1.05px);
+  background-size: 22px 22px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 52% 28%, #000 18%, transparent 88%);
+  mask-image: radial-gradient(ellipse 85% 75% at 52% 28%, #000 18%, transparent 88%);
+}
+
+.savor-ambient-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(74px);
+  opacity: var(--savor-glow-opacity);
+  will-change: transform;
+}
+
+.savor-ambient-orb--primary {
+  top: -120px;
+  right: 8%;
+  width: 420px;
+  height: 420px;
+  background: var(--savor-glow-primary);
+  animation: savor-drift-a 18s ease-in-out infinite alternate;
+}
+
+.savor-ambient-orb--secondary {
+  bottom: -140px;
+  left: 16%;
+  width: 380px;
+  height: 380px;
+  background: var(--savor-glow-secondary);
+  animation: savor-drift-b 22s ease-in-out infinite alternate;
+}
+
+@keyframes savor-drift-a {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(-28px, 24px, 0) scale(1.06);
+  }
+}
+
+@keyframes savor-drift-b {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(26px, -22px, 0) scale(1.05);
+  }
+}
+
+/* ============================================================================
+ * Cohesive Micro-Transitions (Routes, Modals, Popovers, Toasts)
+ * ============================================================================ */
+@keyframes savor-route-enter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 7px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.savor-route-enter {
+  animation: savor-route-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes savor-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.savor-backdrop-in {
+  background-color: var(--savor-overlay);
+  animation: savor-backdrop-in 180ms ease-out both;
+}
+
+@keyframes savor-modal-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.savor-modal-in {
+  animation: savor-modal-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes savor-popover-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.savor-popover-in {
+  transform-origin: top right;
+  animation: savor-popover-in 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes savor-toast-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.savor-toast-in {
+  animation: savor-toast-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes savor-toast-progress {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.savor-toast-progress {
+  transform-origin: left center;
+  animation: savor-toast-progress linear forwards;
+}
+
+.savor-card-surface {
+  transition: border-color 180ms ease, box-shadow 200ms ease, background-color 220ms ease;
+}
+
+.savor-card-interactive {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease,
+    box-shadow 200ms ease, background-color 220ms ease;
+}
+
+.savor-card-interactive:hover {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: var(--savor-shadow-card-hover);
+  border-color: var(--savor-border-strong);
+}
+
+/* ============================================================================
+ * Universal Biteable Navigation Tab Icons (4-Click Bite + Regrow + Crumbs)
+ * ============================================================================ */
+.savor-bite-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.savor-bite-wrap--veggie {
+  width: 20px;
+  height: 20px;
+}
+
+.savor-bite-wrap--line {
+  width: 18px;
+  height: 18px;
+}
+
+.savor-bite-wrap--logo {
+  width: 32px;
+  height: 32px;
+}
+
+@keyframes savor-calendar-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--savor-soft-border);
+  }
+  40% {
+    box-shadow: 0 0 0 5px var(--savor-soft-border);
+  }
+  100% {
+    box-shadow: var(--savor-shadow-card);
+  }
+}
+
+.savor-calendar-pulse {
+  animation: savor-calendar-pulse 1100ms cubic-bezier(0.22, 1, 0.36, 1) 1;
+}
+
+.savor-bite-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+  transform-origin: center center;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
+.savor-bite-circle {
+  transition: r 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.savor-bite-full-cover {
+  transition: opacity 240ms ease;
+}
+
+.savor-bite-wrap[data-chomp='true'] .savor-bite-svg {
+  animation: savor-bite-chomp 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.savor-bite-wrap[data-bite-stage='4'] .savor-bite-svg {
+  opacity: 0;
+  transform: scale(0.6);
+  transition: opacity 150ms ease, transform 170ms ease;
+}
+
+.savor-bite-wrap[data-regrowing='true'][data-bite-stage='0'] .savor-bite-svg {
+  animation: savor-bite-bloom 360ms cubic-bezier(0.34, 1.4, 0.5, 1) both;
+}
+
+.savor-bite-wrap[data-regrowing='true']:not([data-bite-stage='0']) .savor-bite-svg {
+  transform: scale(1.04);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease;
+}
+
+@keyframes savor-bite-chomp {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(0.84) rotate(-5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes savor-bite-bloom {
+  0% {
+    transform: scale(0.94);
+  }
+  58% {
+    transform: scale(1.09);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* ============================================================================
+ * Your Meals Swipeable Stacked Card Deck
+ * ============================================================================ */
+.savor-deck-card {
+  will-change: transform, opacity;
+  touch-action: pan-y;
+}
+
+.savor-deck-card--rest {
+  transition: transform 520ms cubic-bezier(0.22, 1.22, 0.36, 1),
+    opacity 480ms ease, box-shadow 360ms ease, border-color 260ms ease;
+}
+
+.savor-deck-card--promote {
+  transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 540ms ease, box-shadow 420ms ease;
+}
+
+.savor-deck-card--dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: none;
+}
+
+.savor-deck-card--exit-right {
+  transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 720ms cubic-bezier(0.68, 0, 0.88, 1);
+  pointer-events: none;
+}
+
+.savor-deck-card--exit-left {
+  transition: transform 720ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 720ms cubic-bezier(0.68, 0, 0.88, 1);
+  pointer-events: none;
+}
+
+.savor-deck-stamp {
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+
+.savor-bite-crumb {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: savor-bite-crumb 430ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes savor-bite-crumb {
+  0% {
+    opacity: 0.96;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--dx, 8px), var(--dy, -8px), 0) scale(0.25);
+  }
+}
+
+/* ============================================================================
+ * Food-First Consumer Utilities (Shimmer, Photo Hover Zoom, Confirmation Pop)
+ * ============================================================================ */
+@keyframes savor-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.savor-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--savor-muted) 25%,
+    var(--savor-subtle) 50%,
+    var(--savor-muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: savor-shimmer 1.5s ease-in-out infinite;
+}
+
+.savor-photo-zoom {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.group:hover .savor-photo-zoom {
+  transform: scale(1.035);
+}
+
+.savor-celebrate-overlay {
+  pointer-events: none;
+}
+
+@keyframes savor-celebrate-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  52% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95) translate3d(0, -6px, 0);
+  }
+}
+
+.savor-celebrate-badge {
+  animation: savor-celebrate-pop 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes savor-celebrate-spark {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.35);
+  }
+  24% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 18px), var(--sy, -18px), 0) scale(0.85);
+  }
+}
+
+.savor-celebrate-spark {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: savor-celebrate-spark 760ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ============================================================================
+ * Reduced Motion Accessibility
+ * ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  .savor-ambient-orb--primary,
+  .savor-ambient-orb--secondary,
+  .savor-route-enter,
+  .savor-backdrop-in,
+  .savor-modal-in,
+  .savor-popover-in,
+  .savor-toast-in,
+  .savor-toast-progress,
+  .savor-calendar-pulse,
+  .savor-shimmer,
+  .savor-celebrate-badge,
+  .savor-celebrate-spark,
+  .savor-bite-wrap[data-chomp='true'] .savor-bite-svg,
+  .savor-bite-wrap[data-regrowing='true'] .savor-bite-svg {
+    animation: none !important;
+  }
+
+  .savor-celebrate-spark {
+    display: none !important;
+  }
+
+  .group:hover .savor-photo-zoom {
+    transform: none;
+  }
+
+  .savor-bite-crumb {
+    display: none !important;
+  }
+
+  .savor-bite-circle,
+  .savor-bite-full-cover,
+  .savor-deck-card--rest,
+  .savor-deck-card--promote,
+  .savor-deck-card--exit-right,
+  .savor-deck-card--exit-left {
+    transition: opacity 140ms ease !important;
+  }
+
+  .savor-card-interactive:hover {
+    transform: none;
+  }
+
+  .savor-bite-svg {
+    transition: opacity 150ms ease;
+  }
+
+  html,
+  body {
+    transition: none;
   }
 }

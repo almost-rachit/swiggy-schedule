@@ -20,6 +20,7 @@ export function TextInput({
   return (
     <input
       id={id}
+      aria-invalid={error ? true : undefined}
       className={`h-10 w-full rounded-savor-sm border bg-savor-surface px-3.5 text-sm text-savor-fg placeholder:text-savor-muted transition-colors focus:border-savor-primary focus:outline-none focus:ring-2 focus:ring-savor-primary/20 disabled:cursor-not-allowed disabled:bg-savor-subtle disabled:text-savor-muted ${
         error ? 'border-savor-errorSolid' : 'border-savor-input'
       } ${className}`}
@@ -38,6 +39,7 @@ export function SelectInput({
   return (
     <select
       id={id}
+      aria-invalid={error ? true : undefined}
       className={`h-10 w-full rounded-savor-sm border bg-savor-surface px-3 text-sm text-savor-fg transition-colors focus:border-savor-primary focus:outline-none focus:ring-2 focus:ring-savor-primary/20 disabled:cursor-not-allowed disabled:bg-savor-subtle ${
         error ? 'border-savor-errorSolid' : 'border-savor-input'
       } ${className}`}

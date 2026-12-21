@@ -1,10 +1,36 @@
 import { scheduleStore } from '../db/scheduleStore.js';
-import { calculatePricing, filterEligibleCatalogue } from './aiRecommendationService.js';
+import {
+  calculatePricing,
+  filterEligibleCatalogue,
+  recommendMealForUser,
+} from './aiRecommendationService.js';
 import { processDueNotifications } from './notificationService.js';
 import { ValidationError } from './scheduleService.js';
 
-// In-process lock prevents concurrent confirmation/approval races on the same occurrence
+// Pluggable lock adapter: defaults to an in-process Set for single-instance runs,
+// while every terminal mutation also relies on DB-level updateOccurrenceIfStatus
+// for cross-replica safety. Swap via setLockAdapter() when using Redis/distributed locks.
 const inFlightLocks = new Set();
+let lockAdapter = {
+  acquire: (key) => {
+    if (inFlightLocks.has(key)) return false;
+    inFlightLocks.add(key);
+    return true;
+  },
+  release: (key) => {
+    inFlightLocks.delete(key);
+  },
+};
+
+export function setLockAdapter(customAdapter) {
+  if (
+    customAdapter &&
+    typeof customAdapter.acquire === 'function' &&
+    typeof customAdapter.release === 'function'
+  ) {
+    lockAdapter = customAdapter;
+  }
+}
 
 async function expireIfPastDeadline(occ, userId, now) {
   const deadlineMs = new Date(occ.confirmation_deadline).getTime();
@@ -42,7 +68,15 @@ export async function listConfirmationsForUser(userId, { now = new Date() } = {}
     scheduleStore.listNotifications({ userId }),
   ]);
 
-  return occurrences.map((occ) => {
+  return occurrences
+    .filter((occ) => {
+      if (!occ.schedule_id) return true;
+      const schedule = schedules.find((s) => s.id === occ.schedule_id) || null;
+      const isResolved = ['confirmed', 'skipped', 'expired'].includes(occ.status);
+      if (schedule && !schedule.active && !isResolved) return false;
+      return true;
+    })
+    .map((occ) => {
     const schedule = occ.schedule_id
       ? schedules.find((s) => s.id === occ.schedule_id) || null
       : null;
@@ -88,6 +122,12 @@ export async function listConfirmationsForUser(userId, { now = new Date() } = {}
       preferred_time: schedule?.preferred_time || occ.preferred_time_snapshot || '13:00',
       timezone: schedule?.timezone || occ.timezone_snapshot || 'Asia/Kolkata',
       payment_method: occ.payment_method || schedule?.payment_method || 'upi',
+      ai_budget:
+        schedule?.ai_budget !== null && schedule?.ai_budget !== undefined
+          ? Number(schedule.ai_budget)
+          : null,
+      ai_reasoning: Array.isArray(occ.ai_reasoning) ? occ.ai_reasoning : [],
+      ai_source: occ.ai_source || null,
       food_item: food,
       pricing,
       price_changed: priceChanged,
@@ -104,10 +144,9 @@ export async function confirmOccurrence(
   occurrenceId,
   { now = new Date(), forceExecutionError = false } = {}
 ) {
-  if (inFlightLocks.has(occurrenceId)) {
+  if (!lockAdapter.acquire(occurrenceId)) {
     throw new ValidationError('Confirmation already in progress for this occurrence', 409);
   }
-  inFlightLocks.add(occurrenceId);
 
   try {
     const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
@@ -131,11 +170,18 @@ export async function confirmOccurrence(
       throw new ValidationError('No meal assigned to this occurrence', 400);
     }
 
-    const [catalogue, preferences, schedule] = await Promise.all([
+    const [catalogue, basePreferences, schedule] = await Promise.all([
       scheduleStore.listCatalogue(),
       scheduleStore.getFoodPreferences(userId),
       scheduleStore.getScheduleById(occ.schedule_id, userId),
     ]);
+
+    const preferences =
+      schedule?.selection_mode === 'ai' &&
+      schedule?.ai_budget &&
+      Number(schedule.ai_budget) >= 50
+        ? { ...basePreferences, daily_budget: Number(schedule.ai_budget) }
+        : basePreferences;
 
     const food = catalogue.food_items.find((f) => f.id === occ.food_item_id) || null;
 
@@ -224,15 +270,14 @@ export async function confirmOccurrence(
       message: `Simulated order confirmed for ${food.name} (₹${pricing.total_payable}).`,
     };
   } finally {
-    inFlightLocks.delete(occurrenceId);
+    lockAdapter.release(occurrenceId);
   }
 }
 
 export async function skipOccurrence(userId, occurrenceId) {
-  if (inFlightLocks.has(occurrenceId)) {
+  if (!lockAdapter.acquire(occurrenceId)) {
     throw new ValidationError('Action already in progress for this occurrence', 409);
   }
-  inFlightLocks.add(occurrenceId);
 
   try {
     const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
@@ -291,7 +336,7 @@ export async function skipOccurrence(userId, occurrenceId) {
       message: 'Occurrence skipped. No order placed.',
     };
   } finally {
-    inFlightLocks.delete(occurrenceId);
+    lockAdapter.release(occurrenceId);
   }
 }
 
@@ -300,10 +345,9 @@ export async function approveAlternative(
   occurrenceId,
   { now = new Date() } = {}
 ) {
-  if (inFlightLocks.has(occurrenceId)) {
+  if (!lockAdapter.acquire(occurrenceId)) {
     throw new ValidationError('Action already in progress for this occurrence', 409);
   }
-  inFlightLocks.add(occurrenceId);
 
   try {
     const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
@@ -383,15 +427,14 @@ export async function approveAlternative(
       message: `Approved ${altFood.name} (₹${pricing.total_payable}) and placed simulated order.`,
     };
   } finally {
-    inFlightLocks.delete(occurrenceId);
+    lockAdapter.release(occurrenceId);
   }
 }
 
 export async function unskipOccurrence(userId, occurrenceId, { now = new Date() } = {}) {
-  if (inFlightLocks.has(occurrenceId)) {
+  if (!lockAdapter.acquire(occurrenceId)) {
     throw new ValidationError('Action already in progress for this occurrence', 409);
   }
-  inFlightLocks.add(occurrenceId);
 
   try {
     const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
@@ -447,6 +490,140 @@ export async function unskipOccurrence(userId, occurrenceId, { now = new Date() 
       message: 'Occurrence restored to upcoming confirmations.',
     };
   } finally {
-    inFlightLocks.delete(occurrenceId);
+    lockAdapter.release(occurrenceId);
+  }
+}
+
+/**
+ * Picks the next best non-duplicate AI dish for an upcoming unconfirmed AI occurrence.
+ * Strictly blocks confirmed, expired, skipped, paused, or non-AI occurrences.
+ */
+export async function regenerateAiOccurrence(
+  userId,
+  occurrenceId,
+  { now = new Date(), geminiClientOverride, extraExcludeFoodIds = [], preferredFoodItemId = null } = {}
+) {
+  if (!lockAdapter.acquire(occurrenceId)) {
+    throw new ValidationError('Action already in progress for this occurrence', 409);
+  }
+
+  try {
+    const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
+    if (!occ) {
+      throw new ValidationError('Scheduled occurrence not found', 404);
+    }
+
+    if (occ.status === 'confirmed') {
+      throw new ValidationError('Cannot swap an already confirmed order', 409);
+    }
+    if (occ.status === 'skipped') {
+      throw new ValidationError('Cannot swap a skipped occurrence. Unskip it first.', 409);
+    }
+    if (occ.status === 'expired') {
+      throw new ValidationError('Confirmation deadline has expired. Cannot swap meal.', 400);
+    }
+    if (occ.status !== 'pending_confirmation') {
+      throw new ValidationError(`Cannot swap occurrence in '${occ.status}' status`, 400);
+    }
+
+    const expired = await expireIfPastDeadline(occ, userId, now);
+    if (expired) {
+      throw new ValidationError('Confirmation deadline has expired. Cannot swap meal.', 400);
+    }
+
+    const schedule = occ.schedule_id
+      ? await scheduleStore.getScheduleById(occ.schedule_id, userId)
+      : null;
+
+    if (!schedule || !schedule.active) {
+      throw new ValidationError('Cannot swap meal while schedule is paused or deleted', 409);
+    }
+    if (schedule.selection_mode !== 'ai') {
+      throw new ValidationError('Swap meal is only available for AI Food Mode schedules', 400);
+    }
+
+    const [catalogue, basePreferences, recentCtx] = await Promise.all([
+      scheduleStore.listCatalogue(),
+      scheduleStore.getFoodPreferences(userId),
+      scheduleStore.listRecentMealContext(userId, 6),
+    ]);
+
+    const effectivePreferences =
+      schedule.ai_budget && Number(schedule.ai_budget) >= 50
+        ? { ...basePreferences, daily_budget: Number(schedule.ai_budget) }
+        : basePreferences;
+
+    const excludeIds = Array.from(
+      new Set([occ.food_item_id, ...extraExcludeFoodIds].filter(Boolean))
+    );
+
+    let rec;
+    if (preferredFoodItemId) {
+      const chosen = catalogue.food_items.find((f) => f.id === preferredFoodItemId);
+      if (!chosen || !chosen.availability_status || !chosen.restaurant_available) {
+        throw new ValidationError('Selected dish is currently unavailable', 400);
+      }
+      const pricing = calculatePricing(chosen);
+      if (pricing.total_payable > Number(effectivePreferences.daily_budget || 0)) {
+        throw new ValidationError(
+          `${chosen.name} (₹${pricing.total_payable}) is above your ₹${effectivePreferences.daily_budget} cap.`,
+          400
+        );
+      }
+      rec = {
+        recommended: true,
+        food_item: chosen,
+        pricing,
+        explanation: `Swapped to ${chosen.name} from ${chosen.restaurant_name} based on your pick.`,
+        reasons: [
+          'Hand-picked by you from the menu',
+          `Fits your ₹${effectivePreferences.daily_budget} budget cap`,
+        ],
+        source: 'user_swap',
+      };
+    } else {
+      rec = await recommendMealForUser({
+        catalogue: catalogue.food_items,
+        preferences: effectivePreferences,
+        mealType: schedule.meal_type || 'lunch',
+        recentFoodIds: recentCtx.map((r) => r.food_item_id).filter(Boolean),
+        recentRestaurantIds: recentCtx.map((r) => r.restaurant_id).filter(Boolean),
+        excludeFoodIds: excludeIds,
+        geminiClientOverride,
+      });
+    }
+
+    if (!rec.recommended || !rec.food_item) {
+      throw new ValidationError(
+        `No other eligible ${schedule.meal_type || 'lunch'} dish matches your dietary filters within ₹${effectivePreferences.daily_budget}. Try raising your budget or relaxing filters.`,
+        409
+      );
+    }
+
+    const updated = await scheduleStore.updateOccurrenceIfStatus(
+      occ.id,
+      ['pending_confirmation'],
+      {
+        food_item_id: rec.food_item.id,
+        total_amount: rec.pricing.total_payable,
+        ai_explanation: rec.explanation,
+        ai_reasoning: Array.isArray(rec.reasons) ? rec.reasons : [],
+        ai_source: rec.source || null,
+        cart_snapshot: null,
+        lifecycle_stage: 'RECOMMENDATION_READY',
+      }
+    );
+
+    if (!updated) {
+      throw new ValidationError('Occurrence state changed concurrently before swap', 409);
+    }
+
+    return {
+      occurrence: updated,
+      recommendation: rec,
+      message: `Swapped to ${rec.food_item.name} from ${rec.food_item.restaurant_name} (₹${rec.pricing.total_payable}).`,
+    };
+  } finally {
+    lockAdapter.release(occurrenceId);
   }
 }

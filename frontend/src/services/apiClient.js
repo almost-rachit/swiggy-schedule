@@ -58,8 +58,15 @@ export async function getAccessToken() {
   return demoToken;
 }
 
+const DEFAULT_TIMEOUT_MS = 15000;
+
 export async function apiRequest(path, options = {}) {
   const token = options.token ?? (await getAccessToken());
+  const timeoutMs =
+    Number.isFinite(Number(options.timeoutMs)) && Number(options.timeoutMs) > 0
+      ? Number(options.timeoutMs)
+      : DEFAULT_TIMEOUT_MS;
+
   const headers = {
     'Content-Type': 'application/json',
     ...(options.headers || {}),
@@ -68,21 +75,70 @@ export async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${token}`;
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timerId = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const callerSignal = options.signal || null;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort();
+    } else {
+      callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+    }
+  }
+
+  const { timeoutMs: _t, skipAuthEvent, signal: _s, ...fetchOptions } = options;
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...fetchOptions,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      if (timedOut) {
+        const timeoutErr = new Error(
+          'Request timed out. Please check your connection and try again.'
+        );
+        timeoutErr.code = 'TIMEOUT';
+        throw timeoutErr;
+      }
+      const abortErr = new Error('Request was cancelled.');
+      abortErr.code = 'ABORTED';
+      throw abortErr;
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timerId);
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', onCallerAbort);
+    }
+  }
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && !options.skipAuthEvent) {
+    if (response.status === 401 && !skipAuthEvent) {
       window.dispatchEvent(new CustomEvent('swiggy:unauthorized'));
     }
+    const requestId = response.headers.get('X-Request-Id') || data?.requestId || null;
     const errMsg =
       (typeof data?.error === 'object' && data?.error?.message) ||
       data?.message ||
       `API request failed (${response.status})`;
-    throw new Error(errMsg);
+    const apiErr = new Error(errMsg);
+    apiErr.status = response.status;
+    apiErr.code = data?.code || data?.error?.code || 'API_ERROR';
+    if (requestId) {
+      apiErr.requestId = requestId;
+    }
+    throw apiErr;
   }
   return data;
 }

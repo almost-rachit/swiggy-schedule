@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, CheckCircle2, Mail, Utensils } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -18,6 +18,15 @@ export default function ForgotPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const redirectTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -31,7 +40,11 @@ export default function ForgotPasswordPage() {
         }
         await resetPassword(newPassword);
         setMessage('Password updated! Redirecting to dashboard...');
-        setTimeout(() => navigate('/', { replace: true }), 1200);
+        if (redirectTimerRef.current) window.clearTimeout(redirectTimerRef.current);
+        redirectTimerRef.current = window.setTimeout(
+          () => navigate('/', { replace: true }),
+          1200
+        );
       } else {
         const res = await forgotPassword(email.trim());
         setMessage(res.message || 'Check your email for a password reset link.');
@@ -44,8 +57,13 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-savor-bg px-4 py-10">
-      <Card className="w-full max-w-md p-6 sm:p-8">
+    <main className="relative flex min-h-screen items-center justify-center overflow-x-clip bg-savor-bg px-4 py-10">
+      <div className="savor-ambient-layer" aria-hidden="true">
+        <div className="savor-dot-matrix" />
+        <div className="savor-ambient-orb savor-ambient-orb--primary" />
+        <div className="savor-ambient-orb savor-ambient-orb--secondary" />
+      </div>
+      <Card className="savor-route-enter relative z-[1] w-full max-w-md p-6 sm:p-8">
         <div className="flex items-center gap-2.5 text-xl font-bold tracking-tight text-savor-fg">
           <span className="grid h-8 w-8 place-items-center rounded-savor-sm bg-savor-primary text-savor-inverse">
             <Utensils className="h-[18px] w-[18px]" aria-hidden="true" />

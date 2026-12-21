@@ -1,13 +1,87 @@
-/* eslint-disable no-restricted-globals */
 const SW_AUTH_DB = 'swiggy-sw-auth';
 const SW_AUTH_STORE = 'session';
+const STATIC_CACHE_NAME = 'swiggy-autopilot-assets-v2';
+const PRECACHE_URLS = [
+  '/favicon.svg',
+  '/dishes/paneer-rice-bowl.jpg',
+  '/dishes/rajma-chawal-bowl.jpg',
+  '/dishes/masala-dosa-idli-combo.jpg',
+  '/dishes/mini-veg-thali.jpg',
+  '/dishes/homestyle-egg-curry-meal.jpg',
+  '/dishes/veg-hakka-noodles.jpg',
+  '/dishes/pepper-chicken-rice-bowl.jpg',
+  '/dishes/chettinad-veg-biryani.jpg',
+];
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(STATIC_CACHE_NAME)
+      .then((cache) =>
+        Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url)))
+      )
+      .then(() => {
+        // Activate immediately only on very first install; subsequent updates wait for user refresh
+        if (!self.registration.active) {
+          return self.skipWaiting();
+        }
+        return undefined;
+      })
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k.startsWith('swiggy-autopilot-assets-') && k !== STATIC_CACHE_NAME)
+            .map((k) => caches.delete(k))
+        )
+      )
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
+// Stale-while-revalidate caching strictly for static same-origin dish photos & favicon
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
+  if (!url.pathname.startsWith('/dishes/') && url.pathname !== '/favicon.svg') return;
+
+  event.respondWith(
+    caches.open(STATIC_CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(request);
+      const networkFetch = fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            cache.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => cached);
+
+      return cached || networkFetch;
+    })
+  );
 });
 
 function readAuthFromIndexedDb() {
@@ -114,12 +188,12 @@ async function handleMealAction(action, data) {
         status: json.status || (isConfirm ? 'confirmed' : 'skipped'),
       });
       return self.registration.showNotification(
-        isConfirm ? 'Order Confirmed (Simulated)' : 'Meal Skipped',
+        isConfirm ? 'Order Confirmed' : 'Meal Skipped',
         {
           body:
             json.message ||
             (isConfirm
-              ? `${data.food_name || 'Your meal'} confirmed (simulated).`
+              ? `${data.food_name || 'Your meal'} is locked in.`
               : `${data.food_name || 'Your meal'} skipped. No order placed.`),
           tag: `action-result:${occurrenceId}`,
           data: { url: isConfirm ? '/history' : '/confirmations' },
@@ -129,20 +203,20 @@ async function handleMealAction(action, data) {
 
     if (response.status === 409) {
       return self.registration.showNotification('Already Processed', {
-        body: json.error || 'This meal occurrence was already confirmed or skipped.',
+        body: json.message || json.error || 'This meal was already confirmed or skipped.',
         tag: `action-duplicate:${occurrenceId}`,
         data: { url: '/confirmations' },
       });
     }
 
     return self.registration.showNotification('Action Unavailable', {
-      body: json.error || 'Could not complete action. Tap to review in app.',
+      body: json.message || json.error || 'Could not complete action. Tap to review in app.',
       tag: `action-error:${occurrenceId}`,
       data: { url: fallbackUrl },
     });
   } catch {
     return self.registration.showNotification('Network Error — Tap to Review', {
-      body: 'Could not reach Swiggy Scheduled Meals server. Tap to open confirmations.',
+      body: 'Could not reach Swiggy Schedule right now. Tap to open confirmations.',
       tag: `action-neterr:${occurrenceId}`,
       data: { url: fallbackUrl },
     });
@@ -151,7 +225,7 @@ async function handleMealAction(action, data) {
 
 self.addEventListener('push', (event) => {
   let payload = {
-    title: 'Swiggy Scheduled Meals',
+    title: 'Swiggy Schedule',
     body: 'Your meal is waiting for confirmation!',
     url: '/confirmations',
     tag: 'swiggy-scheduled-meal',

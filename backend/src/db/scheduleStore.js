@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { getSupabaseClient } from '../config/supabase.js';
 import {
   createInitialDemoState,
+  DEMO_FOOD_ITEMS,
   DEMO_USER_ID,
   hashPassword,
   verifyPasswordHash,
@@ -14,32 +15,127 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DEFAULT_DEMO_DB_PATH = path.resolve(__dirname, '../../data/demo-db.json');
 
-let demoDbPath = DEFAULT_DEMO_DB_PATH;
+let demoDbPath = process.env.DEMO_DB_PATH || DEFAULT_DEMO_DB_PATH;
 let demoState = null;
+let demoWriteSeq = 0;
+
+function backupCorruptDemoFile() {
+  try {
+    if (fs.existsSync(demoDbPath)) {
+      const backupPath = `${demoDbPath}.corrupt-${Date.now()}.bak`;
+      fs.renameSync(demoDbPath, backupPath);
+      return backupPath;
+    }
+  } catch {
+    // Non-fatal if backup rename fails
+  }
+  return null;
+}
 
 function ensureDemoState() {
   if (demoState) return demoState;
   try {
     if (fs.existsSync(demoDbPath)) {
       const raw = fs.readFileSync(demoDbPath, 'utf-8');
-      demoState = JSON.parse(raw);
+      if (!raw || !raw.trim()) {
+        throw new Error('demo-db.json is empty');
+      }
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('demo-db.json root value must be an object');
+      }
+      demoState = parsed;
+      // Backfill Phase 05 catalogue metadata if an older demo-db.json is loaded
+      if (Array.isArray(demoState.food_items)) {
+        let changed = false;
+        const existingIds = new Set(demoState.food_items.map((f) => f.id));
+        const seedById = new Map(DEMO_FOOD_ITEMS.map((f) => [f.id, f]));
+        for (const item of demoState.food_items) {
+          const seed = seedById.get(item.id);
+          if (!seed) continue;
+          if (item.spice_level === undefined) {
+            item.spice_level = seed.spice_level;
+            changed = true;
+          }
+          if (item.is_vegan === undefined) {
+            item.is_vegan = seed.is_vegan;
+            changed = true;
+          }
+          if (item.contains_egg === undefined) {
+            item.contains_egg = seed.contains_egg;
+            changed = true;
+          }
+        }
+        for (const seed of DEMO_FOOD_ITEMS) {
+          if (!existingIds.has(seed.id)) {
+            demoState.food_items.push({ ...seed });
+            changed = true;
+          }
+        }
+        if (changed) persistDemoState();
+      }
       return demoState;
     }
   } catch (err) {
-    console.warn('Reinitializing demo-db.json:', err.message);
+    const backupPath = backupCorruptDemoFile();
+    if (process.env.NODE_ENV !== 'test') {
+      console.warn(
+        `Reinitializing demo-db.json (${err.message})${
+          backupPath ? `; backup saved to ${backupPath}` : ''
+        }`
+      );
+    }
   }
   demoState = createInitialDemoState();
   persistDemoState();
   return demoState;
 }
 
+/**
+ * Atomic Demo Mode persistence: writes full JSON to a unique temp file in the
+ * same directory, then atomically renames it over `demoDbPath`.
+ */
 function persistDemoState() {
   if (!demoState) return;
   const dir = path.dirname(demoDbPath);
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
   }
-  fs.writeFileSync(demoDbPath, JSON.stringify(demoState, null, 2), 'utf-8');
+  demoWriteSeq += 1;
+  const tmpPath = `${demoDbPath}.${process.pid}.${demoWriteSeq}.tmp`;
+  const serialized = JSON.stringify(demoState, null, 2);
+  try {
+    fs.writeFileSync(tmpPath, serialized, 'utf-8');
+    fs.renameSync(tmpPath, demoDbPath);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup error
+    }
+    throw err;
+  }
+}
+
+export function flushDemoState() {
+  if (demoState) {
+    persistDemoState();
+  }
+}
+
+export function getDemoStoreHealth() {
+  try {
+    const state = ensureDemoState();
+    return {
+      ok: true,
+      mode: 'demo',
+      fileExists: fs.existsSync(demoDbPath),
+      schedulesCount: Array.isArray(state.schedules) ? state.schedules.length : 0,
+      catalogueCount: Array.isArray(state.food_items) ? state.food_items.length : 0,
+    };
+  } catch (err) {
+    return { ok: false, mode: 'demo', error: 'Demo store unavailable' };
+  }
 }
 
 export function setDemoDbPath(customPath) {
@@ -210,6 +306,11 @@ export const scheduleStore = {
         description: item.description,
         price: Number(item.price),
         dietary_type: item.dietary_type,
+        spice_level: item.spice_level || 'medium',
+        is_vegan: Boolean(item.is_vegan),
+        contains_egg: Boolean(item.contains_egg),
+        cuisine: item.cuisine || 'Indian',
+        meal_tags: Array.isArray(item.meal_tags) ? item.meal_tags : ['lunch', 'dinner'],
         availability_status: item.availability_status,
         restaurant_name: item.restaurants?.name || 'Unknown Restaurant',
         restaurant_rating: Number(item.restaurants?.rating ?? 4.2),
@@ -632,6 +733,31 @@ export const scheduleStore = {
     return data || [];
   },
 
+  /**
+   * Batched lookup to prevent N+1 queries when enriching schedule lists.
+   */
+  async listScheduledOrdersForSchedules(scheduleIds = [], { dbClient } = {}) {
+    if (!Array.isArray(scheduleIds) || scheduleIds.length === 0) {
+      return [];
+    }
+    const idSet = new Set(scheduleIds);
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      return state.scheduled_orders
+        .filter((o) => o.schedule_id && idSet.has(o.schedule_id))
+        .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date));
+    }
+
+    const { data, error } = await supabase
+      .from('scheduled_orders')
+      .select('*')
+      .in('schedule_id', Array.from(idSet))
+      .order('scheduled_date', { ascending: true });
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
   async findOccurrence(scheduleId, scheduledDate) {
     const supabase = getSupabaseClient();
     if (!supabase) {
@@ -680,6 +806,8 @@ export const scheduleStore = {
       is_simulated: true,
       total_amount: Number(payload.total_amount || 0),
       ai_explanation: payload.ai_explanation ?? null,
+      ai_reasoning: Array.isArray(payload.ai_reasoning) ? payload.ai_reasoning : [],
+      ai_source: payload.ai_source ?? null,
       lifecycle_stage: payload.lifecycle_stage || 'OCCURRENCE_GENERATED',
       prepare_at: payload.prepare_at ?? null,
       cart_snapshot: payload.cart_snapshot ?? null,
@@ -717,6 +845,8 @@ export const scheduleStore = {
         meal_type_snapshot: _mt,
         preferred_time_snapshot: _pt,
         timezone_snapshot: _tz,
+        ai_reasoning: _ar,
+        ai_source: _as,
         ...coreRecord
       } = record;
       const retry = await supabase
@@ -744,8 +874,11 @@ export const scheduleStore = {
     const defaultPrefs = {
       user_id: userId,
       dietary_type: 'veg',
+      spice_level: 'medium',
       preferred_cuisines: ['North Indian', 'South Indian'],
       disliked_items: [],
+      liked_food_ids: [],
+      disliked_food_ids: [],
       daily_budget: 150,
       meal_type: 'lunch',
       variety_preference: 'balanced',
@@ -762,7 +895,14 @@ export const scheduleStore = {
         state.food_preferences.push(pref);
         persistDemoState();
       }
-      return { ...pref, daily_budget: Number(pref.daily_budget) };
+      return {
+        ...defaultPrefs,
+        ...pref,
+        daily_budget: Number(pref.daily_budget),
+        spice_level: pref.spice_level || 'medium',
+        liked_food_ids: Array.isArray(pref.liked_food_ids) ? pref.liked_food_ids : [],
+        disliked_food_ids: Array.isArray(pref.disliked_food_ids) ? pref.disliked_food_ids : [],
+      };
     }
 
     const { data, error } = await supabase
@@ -777,6 +917,9 @@ export const scheduleStore = {
       daily_budget: Number(data.daily_budget),
       meal_type: data.meal_type || 'lunch',
       variety_preference: data.variety_preference || 'balanced',
+      spice_level: data.spice_level || 'medium',
+      liked_food_ids: Array.isArray(data.liked_food_ids) ? data.liked_food_ids : [],
+      disliked_food_ids: Array.isArray(data.disliked_food_ids) ? data.disliked_food_ids : [],
     };
   },
 
@@ -785,11 +928,18 @@ export const scheduleStore = {
     const payload = {
       user_id: userId,
       dietary_type: updates.dietary_type,
+      spice_level: updates.spice_level || 'medium',
       preferred_cuisines: Array.isArray(updates.preferred_cuisines)
         ? updates.preferred_cuisines
         : [],
       disliked_items: Array.isArray(updates.disliked_items)
         ? updates.disliked_items
+        : [],
+      liked_food_ids: Array.isArray(updates.liked_food_ids)
+        ? updates.liked_food_ids
+        : [],
+      disliked_food_ids: Array.isArray(updates.disliked_food_ids)
+        ? updates.disliked_food_ids
         : [],
       daily_budget: Number(updates.daily_budget),
       meal_type: updates.meal_type || 'lunch',
@@ -821,8 +971,15 @@ export const scheduleStore = {
       .single();
 
     if (error && error.message?.includes('column')) {
-      // Fallback if migration 003 columns are not yet applied remotely
-      const { meal_type: _m, variety_preference: _v, ...corePayload } = payload;
+      // Fallback if migration 003 / 011 columns are not yet applied remotely
+      const {
+        meal_type: _m,
+        variety_preference: _v,
+        spice_level: _sp,
+        liked_food_ids: _lf,
+        disliked_food_ids: _df,
+        ...corePayload
+      } = payload;
       const { data: coreData, error: coreErr } = await supabase
         .from('food_preferences')
         .upsert(corePayload, { onConflict: 'user_id' })
@@ -834,6 +991,9 @@ export const scheduleStore = {
         daily_budget: Number(coreData.daily_budget),
         meal_type: payload.meal_type,
         variety_preference: payload.variety_preference,
+        spice_level: payload.spice_level,
+        liked_food_ids: payload.liked_food_ids,
+        disliked_food_ids: payload.disliked_food_ids,
       };
     }
 
@@ -843,6 +1003,13 @@ export const scheduleStore = {
       daily_budget: Number(data.daily_budget),
       meal_type: data.meal_type || payload.meal_type,
       variety_preference: data.variety_preference || payload.variety_preference,
+      spice_level: data.spice_level || payload.spice_level,
+      liked_food_ids: Array.isArray(data.liked_food_ids)
+        ? data.liked_food_ids
+        : payload.liked_food_ids,
+      disliked_food_ids: Array.isArray(data.disliked_food_ids)
+        ? data.disliked_food_ids
+        : payload.disliked_food_ids,
     };
   },
 
@@ -875,6 +1042,33 @@ export const scheduleStore = {
       .order('created_at', { ascending: false })
       .limit(limit);
     return (orders || []).map((o) => o.food_item_id).filter(Boolean);
+  },
+
+  async listRecentMealContext(userId, limit = 6) {
+    const [recentOccs, catalogue] = await Promise.all([
+      this.listUserOccurrences(userId),
+      this.listCatalogue(),
+    ]);
+    const itemById = new Map((catalogue.food_items || []).map((f) => [f.id, f]));
+    return recentOccs
+      .filter((o) => o.food_item_id && o.status !== 'skipped')
+      .sort((a, b) => {
+        const dCmp = String(b.scheduled_date || '').localeCompare(
+          String(a.scheduled_date || '')
+        );
+        if (dCmp !== 0) return dCmp;
+        return String(b.created_at || '').localeCompare(String(a.created_at || ''));
+      })
+      .slice(0, limit)
+      .map((o) => {
+        const food = itemById.get(o.food_item_id);
+        return {
+          food_item_id: o.food_item_id,
+          restaurant_id: food?.restaurant_id || null,
+          cuisine: food?.cuisine || null,
+          scheduled_date: o.scheduled_date,
+        };
+      });
   },
 
   async setFoodAvailability(foodItemId, available) {
@@ -973,6 +1167,17 @@ export const scheduleStore = {
       .eq('id', occurrenceId)
       .select()
       .single();
+    if (error && error.message?.includes('column')) {
+      const { ai_reasoning: _ar, ai_source: _as, ...safePatch } = patch;
+      const retry = await supabase
+        .from('scheduled_orders')
+        .update(safePatch)
+        .eq('id', occurrenceId)
+        .select()
+        .single();
+      if (retry.error) throw new Error(retry.error.message);
+      return retry.data;
+    }
     if (error) throw new Error(error.message);
     return data;
   },
@@ -1477,6 +1682,373 @@ export const scheduleStore = {
       .eq('user_id', userId)
       .order('updated_at', { ascending: false })
       .limit(limit);
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  // --- Phase 06: Notification Preferences, In-App Inbox & Automation Logs ---
+
+  async getNotificationPreferences(userId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const defaults = {
+      user_id: userId,
+      in_app_enabled: true,
+      browser_push_enabled: false,
+      reminder_lead_minutes: 30,
+      category_confirmations: true,
+      category_missed: true,
+      category_price_alerts: true,
+      category_holidays: true,
+      quiet_hours_enabled: false,
+      quiet_hours_start: '22:30',
+      quiet_hours_end: '07:00',
+      updated_at: new Date().toISOString(),
+    };
+
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.notification_preferences)) {
+        state.notification_preferences = [];
+      }
+      let existing = state.notification_preferences.find((p) => p.user_id === userId);
+      if (!existing) {
+        existing = { ...defaults };
+        state.notification_preferences.push(existing);
+        persistDemoState();
+      }
+      return { ...defaults, ...existing };
+    }
+
+    const { data, error } = await supabase
+      .from('notification_preferences')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (error && (error.message?.includes('does not exist') || error.message?.includes('column'))) {
+      return defaults;
+    }
+    if (error) throw new Error(error.message);
+    return data ? { ...defaults, ...data } : defaults;
+  },
+
+  async upsertNotificationPreferences(userId, updates, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const current = await this.getNotificationPreferences(userId, { dbClient });
+    const payload = {
+      user_id: userId,
+      in_app_enabled:
+        updates.in_app_enabled !== undefined
+          ? Boolean(updates.in_app_enabled)
+          : current.in_app_enabled,
+      browser_push_enabled:
+        updates.browser_push_enabled !== undefined
+          ? Boolean(updates.browser_push_enabled)
+          : current.browser_push_enabled,
+      reminder_lead_minutes:
+        updates.reminder_lead_minutes !== undefined
+          ? Number(updates.reminder_lead_minutes)
+          : current.reminder_lead_minutes,
+      category_confirmations:
+        updates.category_confirmations !== undefined
+          ? Boolean(updates.category_confirmations)
+          : current.category_confirmations,
+      category_missed:
+        updates.category_missed !== undefined
+          ? Boolean(updates.category_missed)
+          : current.category_missed,
+      category_price_alerts:
+        updates.category_price_alerts !== undefined
+          ? Boolean(updates.category_price_alerts)
+          : current.category_price_alerts,
+      category_holidays:
+        updates.category_holidays !== undefined
+          ? Boolean(updates.category_holidays)
+          : current.category_holidays,
+      quiet_hours_enabled:
+        updates.quiet_hours_enabled !== undefined
+          ? Boolean(updates.quiet_hours_enabled)
+          : current.quiet_hours_enabled,
+      quiet_hours_start: updates.quiet_hours_start || current.quiet_hours_start || '22:30',
+      quiet_hours_end: updates.quiet_hours_end || current.quiet_hours_end || '07:00',
+      updated_at: new Date().toISOString(),
+    };
+
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.notification_preferences)) {
+        state.notification_preferences = [];
+      }
+      const idx = state.notification_preferences.findIndex((p) => p.user_id === userId);
+      if (idx >= 0) {
+        state.notification_preferences[idx] = payload;
+      } else {
+        state.notification_preferences.push(payload);
+      }
+      persistDemoState();
+      return payload;
+    }
+
+    const { data, error } = await supabase
+      .from('notification_preferences')
+      .upsert(payload, { onConflict: 'user_id' })
+      .select()
+      .single();
+    if (error && (error.message?.includes('does not exist') || error.message?.includes('column'))) {
+      return payload;
+    }
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async createAppNotificationIdempotent(payload, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const record = {
+      id: crypto.randomUUID(),
+      user_id: payload.user_id,
+      category: payload.category || 'system',
+      severity: payload.severity || 'info',
+      title: String(payload.title || 'Notification'),
+      message: String(payload.message || ''),
+      action_url: payload.action_url || null,
+      action_label: payload.action_label || null,
+      occurrence_id: payload.occurrence_id || null,
+      schedule_id: payload.schedule_id || null,
+      dedupe_key: String(payload.dedupe_key || `${payload.category}:${crypto.randomUUID()}`),
+      is_read: false,
+      read_at: null,
+      dismissed: false,
+      delivery_channels: Array.isArray(payload.delivery_channels)
+        ? payload.delivery_channels
+        : ['in_app'],
+      delivery_status: payload.delivery_status || 'delivered',
+      created_at: payload.created_at || new Date().toISOString(),
+    };
+
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.app_notifications)) state.app_notifications = [];
+      const existing = state.app_notifications.find(
+        (n) => n.user_id === record.user_id && n.dedupe_key === record.dedupe_key
+      );
+      if (existing) {
+        return { created: false, notification: existing };
+      }
+      state.app_notifications.push(record);
+      // Keep inbox bounded per user (latest 200 items)
+      const userCount = state.app_notifications.filter((n) => n.user_id === record.user_id).length;
+      if (userCount > 200) {
+        const sorted = [...state.app_notifications].sort((a, b) =>
+          b.created_at.localeCompare(a.created_at)
+        );
+        state.app_notifications = sorted.slice(0, 500);
+      }
+      persistDemoState();
+      return { created: true, notification: record };
+    }
+
+    const { data: existing } = await supabase
+      .from('app_notifications')
+      .select('*')
+      .eq('user_id', record.user_id)
+      .eq('dedupe_key', record.dedupe_key)
+      .maybeSingle();
+    if (existing) {
+      return { created: false, notification: existing };
+    }
+
+    const { data, error } = await supabase
+      .from('app_notifications')
+      .insert(record)
+      .select()
+      .single();
+    if (error && (error.message?.includes('does not exist') || error.message?.includes('column'))) {
+      return { created: false, notification: null };
+    }
+    if (error) {
+      if (error.code === '23505') {
+        const { data: dupe } = await supabase
+          .from('app_notifications')
+          .select('*')
+          .eq('user_id', record.user_id)
+          .eq('dedupe_key', record.dedupe_key)
+          .maybeSingle();
+        return { created: false, notification: dupe };
+      }
+      throw new Error(error.message);
+    }
+    return { created: true, notification: data };
+  },
+
+  async listAppNotifications(
+    userId,
+    { limit = 40, includeDismissed = false, unreadOnly = false, dbClient } = {}
+  ) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.app_notifications)) state.app_notifications = [];
+      let rows = state.app_notifications.filter((n) => n.user_id === userId);
+      if (!includeDismissed) rows = rows.filter((n) => !n.dismissed);
+      if (unreadOnly) rows = rows.filter((n) => !n.is_read);
+      return rows
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, limit);
+    }
+
+    let q = supabase
+      .from('app_notifications')
+      .select('*')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (!includeDismissed) q = q.eq('dismissed', false);
+    if (unreadOnly) q = q.eq('is_read', false);
+    const { data, error } = await q;
+    if (error && error.message?.includes('does not exist')) return [];
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async markAppNotificationRead(userId, notificationId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const readAt = new Date().toISOString();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.app_notifications)) return null;
+      const item = state.app_notifications.find(
+        (n) => n.id === notificationId && n.user_id === userId && !n.dismissed
+      );
+      if (!item) return null;
+      item.is_read = true;
+      item.read_at = item.read_at || readAt;
+      persistDemoState();
+      return item;
+    }
+
+    const { data, error } = await supabase
+      .from('app_notifications')
+      .update({ is_read: true, read_at: readAt })
+      .eq('id', notificationId)
+      .eq('user_id', userId)
+      .select()
+      .maybeSingle();
+    if (error && error.message?.includes('does not exist')) return null;
+    if (error) throw new Error(error.message);
+    return data || null;
+  },
+
+  async markAllAppNotificationsRead(userId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const readAt = new Date().toISOString();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.app_notifications)) return 0;
+      let count = 0;
+      for (const n of state.app_notifications) {
+        if (n.user_id === userId && !n.dismissed && !n.is_read) {
+          n.is_read = true;
+          n.read_at = readAt;
+          count += 1;
+        }
+      }
+      if (count > 0) persistDemoState();
+      return count;
+    }
+
+    const { data, error } = await supabase
+      .from('app_notifications')
+      .update({ is_read: true, read_at: readAt })
+      .eq('user_id', userId)
+      .eq('dismissed', false)
+      .eq('is_read', false)
+      .select('id');
+    if (error && error.message?.includes('does not exist')) return 0;
+    if (error) throw new Error(error.message);
+    return (data || []).length;
+  },
+
+  async dismissAppNotification(userId, notificationId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.app_notifications)) return false;
+      const item = state.app_notifications.find(
+        (n) => n.id === notificationId && n.user_id === userId
+      );
+      if (!item) return false;
+      item.dismissed = true;
+      item.is_read = true;
+      persistDemoState();
+      return true;
+    }
+
+    const { data, error } = await supabase
+      .from('app_notifications')
+      .update({ dismissed: true, is_read: true })
+      .eq('id', notificationId)
+      .eq('user_id', userId)
+      .select('id');
+    if (error && error.message?.includes('does not exist')) return false;
+    if (error) throw new Error(error.message);
+    return (data || []).length > 0;
+  },
+
+  async addAutomationLog(entry, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const record = {
+      id: crypto.randomUUID(),
+      user_id: entry.user_id || null,
+      event_type: String(entry.event_type || 'automation_tick'),
+      status: ['ok', 'warning', 'error'].includes(entry.status) ? entry.status : 'ok',
+      summary: String(entry.summary || ''),
+      details: entry.details && typeof entry.details === 'object' ? entry.details : {},
+      created_at: entry.created_at || new Date().toISOString(),
+    };
+
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.automation_logs)) state.automation_logs = [];
+      state.automation_logs.push(record);
+      if (state.automation_logs.length > 200) {
+        state.automation_logs = state.automation_logs
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .slice(0, 150);
+      }
+      persistDemoState();
+      return record;
+    }
+
+    const { data, error } = await supabase
+      .from('automation_logs')
+      .insert(record)
+      .select()
+      .single();
+    if (error && error.message?.includes('does not exist')) return record;
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async listAutomationLogs(userId, { limit = 20, dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.automation_logs)) state.automation_logs = [];
+      return state.automation_logs
+        .filter((l) => !userId || !l.user_id || l.user_id === userId)
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+        .slice(0, limit);
+    }
+
+    let q = supabase
+      .from('automation_logs')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(limit);
+    if (userId) {
+      q = q.or(`user_id.eq.${userId},user_id.is.null`);
+    }
+    const { data, error } = await q;
+    if (error && error.message?.includes('does not exist')) return [];
     if (error) throw new Error(error.message);
     return data || [];
   },

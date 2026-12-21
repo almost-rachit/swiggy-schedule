@@ -26,9 +26,8 @@ export function buttonClasses({
   className = '',
 } = {}) {
   return [
-    'inline-flex shrink-0 items-center justify-center font-semibold transition-colors',
-    'disabled:cursor-not-allowed disabled:opacity-50',
-    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-savor-primary/40 focus-visible:ring-offset-2',
+    'inline-flex shrink-0 items-center justify-center font-semibold transition-[transform,background-color,border-color,color,box-shadow] duration-150 active:scale-[0.985]',
+    'disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100',
     VARIANT_CLASSES[variant] || VARIANT_CLASSES.primary,
     SIZE_CLASSES[size] || SIZE_CLASSES.md,
     className,
@@ -51,6 +50,7 @@ export default function Button({
     <button
       type={type}
       disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={buttonClasses({ variant, size, className })}
       {...props}
     >

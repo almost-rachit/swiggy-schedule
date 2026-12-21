@@ -77,6 +77,7 @@ end $$;
 
 -- 4. Update RLS policy on scheduled_orders so detached rows (schedule_id IS NULL) remain accessible to owner
 drop policy if exists "Scheduled orders: manage via own schedule" on public.scheduled_orders;
+drop policy if exists "Scheduled orders: manage own" on public.scheduled_orders;
 create policy "Scheduled orders: manage own" on public.scheduled_orders
   for all
   using (
