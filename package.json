@@ -4,7 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "pdf:deck": "node submission/export-pdf.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.51.1"

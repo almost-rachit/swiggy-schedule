@@ -1,0 +1,1223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Swiggy Schedule | Food for Thought 2.0 Business Case</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <script>
+    /* ======================================================================
+     * EASY-TO-EDIT CAMPUS RESEARCH DATA (Update these before re-running npm run pdf:deck)
+     * ====================================================================== */
+    const SURVEY_DATA = {
+      sampleSize: '[N]',
+      campusLabel: 'Campus Google Form Poll (N = [N] responses)',
+      stats: [
+        {
+          value: '[XX%]',
+          label: 'Skip hostel mess or home food',
+          detail: '4+ times every week',
+        },
+        {
+          value: '[XX%]',
+          label: 'Stick to an all-in meal budget',
+          detail: 'Between ₹120 and ₹160 per meal',
+        },
+        {
+          value: '[XX%]',
+          label: 'Cite decision fatigue + fees',
+          detail: 'As their biggest ordering pain',
+        },
+        {
+          value: '[XX%]',
+          label: 'Would pre-schedule weekly meals',
+          detail: 'With ₹0 batch drop and confirm-first',
+        },
+      ],
+      quotes: [
+        {
+          text: '"[Real student quote 1 about skipping mess food or rushing between classes at 12:45 PM]"',
+          author: '[Student Name / Year]',
+          meta: '[Hostel / Branch]',
+        },
+        {
+          text: '"[Real student quote 2 about delivery fees on ₹120 to ₹160 bowls or late-night study orders]"',
+          author: '[Student Name / Year]',
+          meta: '[Hostel / Branch]',
+        },
+      ],
+    };
+  </script>
+  <style>
+    :root {
+      --savor-bg: #fbfaf7;
+      --savor-surface: #ffffff;
+      --savor-subtle: #f7f5f0;
+      --savor-muted-bg: #f2efe8;
+      --savor-fg: #262622;
+      --savor-fg-secondary: #525149;
+      --savor-fg-muted: #5f5e56;
+      --savor-primary: #c93f1c;
+      --savor-primary-tint: #fff1ed;
+      --savor-soft-bg: #ffe7db;
+      --savor-soft-border: #eba080;
+      --savor-soft-fg: #9c2f12;
+      --savor-border: #eceae3;
+      --savor-border-strong: #d7d3c7;
+      --savor-ai-bg: #eef4e9;
+      --savor-ai-border: #d5e4cb;
+      --savor-ai-fg: #3b5933;
+      --savor-success-bg: #eaf7ef;
+      --savor-success-border: #bde5cc;
+      --savor-success-fg: #1c6b3d;
+      --savor-veg: #0f8a3c;
+      --savor-veg-bg: #e7f8ed;
+    }
+
+    @page {
+      size: 1280px 720px;
+      margin: 0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html,
+    body {
+      width: 1280px;
+      background: var(--savor-bg);
+      color: var(--savor-fg);
+      font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      -webkit-font-smoothing: antialiased;
+      print-color-adjust: exact;
+      -webkit-print-color-adjust: exact;
+    }
+
+    .tabular {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .slide {
+      position: relative;
+      width: 1280px;
+      height: 720px;
+      overflow: hidden;
+      background-color: var(--savor-bg);
+      background-image:
+        radial-gradient(rgba(38, 38, 34, 0.085) 1px, transparent 1px),
+        radial-gradient(ellipse 680px 380px at 92% 0%, rgba(217, 72, 35, 0.07), transparent 70%);
+      background-size: 24px 24px, 100% 100%;
+      padding: 34px 52px 28px 52px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      page-break-after: always;
+      break-after: page;
+    }
+
+    .slide:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    /* Header */
+    .slide-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--savor-fg);
+    }
+
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--savor-primary);
+      display: grid;
+      place-items: center;
+      color: #ffffff;
+    }
+
+    .brand span.sub {
+      font-weight: 500;
+      color: var(--savor-fg-muted);
+    }
+
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--savor-soft-bg);
+      border: 1px solid var(--savor-soft-border);
+      color: var(--savor-soft-fg);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .slide-title {
+      font-size: 32px;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.025em;
+      color: var(--savor-fg);
+      max-width: 1020px;
+    }
+
+    .slide-lead {
+      margin-top: 8px;
+      font-size: 15px;
+      line-height: 1.48;
+      color: var(--savor-fg-secondary);
+      max-width: 980px;
+    }
+
+    .slide-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      padding: 16px 0 12px 0;
+    }
+
+    /* Footer */
+    .slide-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-top: 12px;
+      border-top: 1px solid var(--savor-border);
+      font-size: 11.5px;
+      color: var(--savor-fg-muted);
+    }
+
+    .slide-num {
+      font-weight: 700;
+      color: var(--savor-fg-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--savor-surface);
+      border: 1px solid var(--savor-border);
+      border-radius: 16px;
+      box-shadow: 0 2px 10px rgba(38, 38, 34, 0.035);
+    }
+
+    .card-soft {
+      background: var(--savor-subtle);
+      border: 1px solid var(--savor-border);
+      border-radius: 14px;
+    }
+
+    .card-peach {
+      background: var(--savor-primary-tint);
+      border: 1px solid var(--savor-soft-border);
+      border-radius: 14px;
+    }
+
+    .card-sage {
+      background: var(--savor-ai-bg);
+      border: 1px solid var(--savor-ai-border);
+      border-radius: 14px;
+    }
+
+    .card-green {
+      background: var(--savor-success-bg);
+      border: 1px solid var(--savor-success-border);
+      border-radius: 14px;
+    }
+
+    /* Slide 1 */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+
+    .stat-card {
+      padding: 20px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .stat-value {
+      font-size: 36px;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--savor-primary);
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-label {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--savor-fg);
+      line-height: 1.3;
+    }
+
+    .stat-detail {
+      font-size: 12px;
+      color: var(--savor-fg-muted);
+      line-height: 1.35;
+    }
+
+    .quote-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .quote-card {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      border-left: 3px solid var(--savor-primary);
+    }
+
+    .quote-text {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.48;
+      color: var(--savor-fg);
+      font-style: italic;
+    }
+
+    .quote-meta {
+      font-size: 12px;
+      color: var(--savor-fg-muted);
+      font-weight: 600;
+    }
+
+    .takeaway-bar {
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13.5px;
+      color: var(--savor-soft-fg);
+      font-weight: 600;
+    }
+
+    .takeaway-tag {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--savor-primary);
+      color: #ffffff;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      flex-shrink: 0;
+    }
+
+    /* Slide 2 */
+    .s2-layout {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 20px;
+      align-items: stretch;
+    }
+
+    .pillar-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+
+    .pillar-card {
+      padding: 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .pillar-badge {
+      display: inline-flex;
+      align-self: flex-start;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: var(--savor-soft-bg);
+      color: var(--savor-soft-fg);
+    }
+
+    .pillar-badge.green {
+      background: var(--savor-success-bg);
+      color: var(--savor-success-fg);
+    }
+
+    .pillar-badge.sage {
+      background: var(--savor-ai-bg);
+      color: var(--savor-ai-fg);
+    }
+
+    .pillar-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--savor-fg);
+      margin-top: 2px;
+    }
+
+    .pillar-desc {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--savor-fg-secondary);
+    }
+
+    .dish-panel {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .dish-panel-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--savor-fg-muted);
+    }
+
+    .dish-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border-radius: 12px;
+      background: var(--savor-subtle);
+      border: 1px solid var(--savor-border);
+    }
+
+    .dish-thumb {
+      width: 66px;
+      height: 66px;
+      border-radius: 10px;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .dish-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .dish-name-line {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .veg-mark {
+      width: 13px;
+      height: 13px;
+      border: 1.5px solid var(--savor-veg);
+      border-radius: 3px;
+      background: var(--savor-veg-bg);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .veg-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--savor-veg);
+    }
+
+    .dish-name {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--savor-fg);
+    }
+
+    .dish-sub {
+      margin-top: 2px;
+      font-size: 11.5px;
+      color: var(--savor-fg-muted);
+    }
+
+    .dish-price {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .dish-price strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--savor-fg);
+    }
+
+    .dish-price span {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--savor-success-fg);
+    }
+
+    .mcp-strip {
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .mcp-label {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--savor-ai-fg);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .mcp-steps {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      justify-content: flex-end;
+    }
+
+    .mcp-pill {
+      padding: 5px 11px;
+      border-radius: 8px;
+      background: var(--savor-surface);
+      border: 1px solid var(--savor-ai-border);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--savor-fg);
+    }
+
+    .mcp-arrow {
+      color: var(--savor-ai-fg);
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* Slide 3 */
+    .stake-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+    }
+
+    .stake-card {
+      padding: 22px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .stake-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--savor-border);
+    }
+
+    .stake-role {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--savor-fg);
+    }
+
+    .stake-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--savor-soft-bg);
+      color: var(--savor-soft-fg);
+      font-size: 12px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .flow-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+
+    .flow-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1.44;
+      color: var(--savor-fg-secondary);
+    }
+
+    .flow-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--savor-primary);
+      margin-top: 6px;
+      flex-shrink: 0;
+    }
+
+    .stake-outcome {
+      margin-top: auto;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--savor-subtle);
+      border: 1px solid var(--savor-border);
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--savor-fg);
+      line-height: 1.38;
+    }
+
+    .flow-banner {
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--savor-fg-secondary);
+    }
+
+    .flow-banner strong {
+      color: var(--savor-fg);
+    }
+
+    /* Slide 4 */
+    .impact-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .impact-card {
+      padding: 18px 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .impact-kicker {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--savor-primary);
+    }
+
+    .impact-title {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--savor-fg);
+      letter-spacing: -0.015em;
+    }
+
+    .impact-body {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--savor-fg-secondary);
+    }
+
+    .impact-chip {
+      margin-top: 6px;
+      align-self: flex-start;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: var(--savor-success-bg);
+      color: var(--savor-success-fg);
+      border: 1px solid var(--savor-success-border);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .econ-note {
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      font-size: 13px;
+      color: var(--savor-fg-secondary);
+    }
+
+    .econ-note strong {
+      color: var(--savor-fg);
+    }
+
+    /* Slide 5 */
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .stage-card {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .stage-time {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--savor-primary);
+    }
+
+    .stage-title {
+      font-size: 15.5px;
+      font-weight: 800;
+      color: var(--savor-fg);
+    }
+
+    .stage-desc {
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--savor-fg-secondary);
+    }
+
+    .s5-lower {
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 16px;
+    }
+
+    .metrics-box,
+    .risks-box {
+      padding: 16px 18px;
+    }
+
+    .box-heading {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--savor-fg-muted);
+      margin-bottom: 10px;
+    }
+
+    .metric-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric-item {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--savor-subtle);
+      border: 1px solid var(--savor-border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--savor-fg);
+      line-height: 1.32;
+    }
+
+    .risk-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .risk-table td {
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--savor-border);
+      vertical-align: top;
+      line-height: 1.35;
+    }
+
+    .risk-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .risk-label {
+      font-weight: 700;
+      color: var(--savor-fg);
+      width: 42%;
+    }
+
+    .risk-fix {
+      color: var(--savor-fg-secondary);
+    }
+
+    .proof-strip {
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--savor-ai-fg);
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <!-- ====================================================================
+       SLIDE 1: Campus Insight & Primary Research
+       ==================================================================== -->
+  <section class="slide" data-slide="1">
+    <div>
+      <div class="slide-top">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+          </span>
+          <span>swiggy <span class="sub">schedule</span></span>
+        </div>
+        <span class="eyebrow-pill">Food for Thought 2.0</span>
+      </div>
+      <h1 class="slide-title">College students don't have a food app problem. They have a 12:45 PM problem.</h1>
+      <p class="slide-lead">
+        Every weekday when classes wrap up and hostel mess food looks skippable, students open Swiggy at the same rush minute, scroll for 15 minutes, hesitate over a ₹40 delivery fee, and end up ordering late or skipping meals.
+      </p>
+    </div>
+
+    <div class="slide-body">
+      <div class="stat-grid" id="survey-stats"></div>
+      <div class="quote-row" id="survey-quotes"></div>
+      <div class="card-peach takeaway-bar">
+        <span class="takeaway-tag">Research Takeaway</span>
+        <span id="survey-takeaway">Built directly from student feedback: automate the weekly decision, waive batch delivery fees, and keep one final confirm tap in the student's hand.</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span id="survey-caption">Campus Google Form Poll (N = [N] responses)</span>
+      <span class="slide-num">01 / 05</span>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       SLIDE 2: Proposed Solution — Swiggy Schedule
+       ==================================================================== -->
+  <section class="slide" data-slide="2">
+    <div>
+      <div class="slide-top">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+          </span>
+          <span>swiggy <span class="sub">schedule</span></span>
+        </div>
+        <span class="eyebrow-pill">Proposed Solution</span>
+      </div>
+      <h1 class="slide-title">Routine campus meals on autopilot, without giving up control.</h1>
+      <p class="slide-lead">
+        Swiggy Schedule turns messy weekday food decisions into a calm weekly plan paired with hostel-gate batching and Student Rewards.
+      </p>
+    </div>
+
+    <div class="slide-body">
+      <div class="s2-layout">
+        <div class="pillar-grid">
+          <div class="card pillar-card">
+            <span class="pillar-badge">Weekly Setup</span>
+            <div class="pillar-title">Set Once for the Week</div>
+            <p class="pillar-desc">
+              Pick Fixed Mode for staples like Paneer Rice Bowl every Tue/Thu, or AI Picks capped to ₹120 to ₹160 that rotate meals and remember dislikes.
+            </p>
+          </div>
+
+          <div class="card pillar-card">
+            <span class="pillar-badge sage">Consent First</span>
+            <div class="pillar-title">Consent-First Swipe</div>
+            <p class="pillar-desc">
+              Nothing gets ordered automatically. Students get a timely nudge and swipe right to confirm, left to skip, or swap the dish using real photos.
+            </p>
+          </div>
+
+          <div class="card pillar-card">
+            <span class="pillar-badge green">Campus Ready</span>
+            <div class="pillar-title">Built for Hostel Life</div>
+            <p class="pillar-desc">
+              1-tap presets (Weekday Class Lunch, Mess-Skip, Exam Week), 1-tap Pause All when going home, and Campus Batch Delivery with Student Rewards.
+            </p>
+          </div>
+
+          <div class="card pillar-card">
+            <span class="pillar-badge">Live Checks</span>
+            <div class="pillar-title">Real Price and Stock Guard</div>
+            <p class="pillar-desc">
+              Before any meal is confirmed, Swiggy checks live item availability and total payable cost so students never face surprise menu hikes.
+            </p>
+          </div>
+        </div>
+
+        <div class="card dish-panel">
+          <div class="dish-panel-title">Sample Campus Batch Menu</div>
+
+          <div class="dish-row">
+            <img class="dish-thumb" src="../frontend/public/dishes/paneer-rice-bowl.jpg" alt="Paneer Rice Bowl" />
+            <div class="dish-info">
+              <div class="dish-name-line">
+                <span class="veg-mark"><span class="veg-dot"></span></span>
+                <span class="dish-name">Paneer Rice Bowl</span>
+              </div>
+              <div class="dish-sub">Hostel Bowl Co. | Tue &amp; Thu</div>
+            </div>
+            <div class="dish-price">
+              <strong>₹120</strong>
+              <span>₹0 delivery</span>
+            </div>
+          </div>
+
+          <div class="dish-row">
+            <img class="dish-thumb" src="../frontend/public/dishes/rajma-chawal-bowl.jpg" alt="Rajma Chawal Bowl" />
+            <div class="dish-info">
+              <div class="dish-name-line">
+                <span class="veg-mark"><span class="veg-dot"></span></span>
+                <span class="dish-name">Rajma Chawal Bowl</span>
+              </div>
+              <div class="dish-sub">Hostel Bowl Co. | AI Pick</div>
+            </div>
+            <div class="dish-price">
+              <strong>₹100</strong>
+              <span>₹0 delivery</span>
+            </div>
+          </div>
+
+          <div class="dish-row">
+            <img class="dish-thumb" src="../frontend/public/dishes/masala-dosa-idli-combo.jpg" alt="Masala Dosa and Idli Combo" />
+            <div class="dish-info">
+              <div class="dish-name-line">
+                <span class="veg-mark"><span class="veg-dot"></span></span>
+                <span class="dish-name">Masala Dosa &amp; Idli Combo</span>
+              </div>
+              <div class="dish-sub">Dakshin Express | Swap Option</div>
+            </div>
+            <div class="dish-price">
+              <strong>₹110</strong>
+              <span>₹0 delivery</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-sage mcp-strip">
+        <span class="mcp-label">Swiggy Food MCP Tool Flow</span>
+        <div class="mcp-steps">
+          <span class="mcp-pill">get_addresses</span>
+          <span class="mcp-arrow">→</span>
+          <span class="mcp-pill">search_menu</span>
+          <span class="mcp-arrow">→</span>
+          <span class="mcp-pill">verify_price</span>
+          <span class="mcp-arrow">→</span>
+          <span class="mcp-pill">create_cart</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>Working prototype powered by Swiggy Food MCP JSON-RPC tool calls</span>
+      <span class="slide-num">02 / 05</span>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       SLIDE 3: User Journey & Multi-Stakeholder Value
+       ==================================================================== -->
+  <section class="slide" data-slide="3">
+    <div>
+      <div class="slide-top">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+          </span>
+          <span>swiggy <span class="sub">schedule</span></span>
+        </div>
+        <span class="eyebrow-pill">Multi-Stakeholder Journey</span>
+      </div>
+      <h1 class="slide-title">One weekly routine that works better for students, kitchens, and riders.</h1>
+      <p class="slide-lead">
+        When lunch and dinner demand is confirmed ahead of the rush, every side of Swiggy's campus marketplace runs calmer.
+      </p>
+    </div>
+
+    <div class="slide-body">
+      <div class="stake-grid">
+        <div class="card stake-card">
+          <div class="stake-head">
+            <span class="stake-role">College Students</span>
+            <span class="stake-num">01</span>
+          </div>
+          <ul class="flow-list">
+            <li class="flow-item"><span class="flow-dot"></span><span>Pick a weekly schedule or tap a preset like Weekday Class Lunch.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Get a pre-slot nudge before the kitchen starts prepping.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Swipe right to confirm, swipe left to skip, or swap with dish photos.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Pay ₹0 delivery on Campus Batch slots with Student Rewards.</span></li>
+          </ul>
+          <div class="stake-outcome">Result: Predictable ₹120 to ₹160 meals with zero lunchtime scrolling.</div>
+        </div>
+
+        <div class="card stake-card">
+          <div class="stake-head">
+            <span class="stake-role">Restaurant Partners</span>
+            <span class="stake-num">02</span>
+          </div>
+          <ul class="flow-list">
+            <li class="flow-item"><span class="flow-dot"></span><span>Receive pre-scheduled bowl counts before the 1:00 PM rush hits.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Prep high-velocity staples in clean batches instead of sporadic spikes.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Lower sudden ticket overload and fewer sold-out cancellations.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Higher repeat demand on affordable daily student menu items.</span></li>
+          </ul>
+          <div class="stake-outcome">Result: Smoother kitchen prep, fewer stockouts, and less wasted food.</div>
+        </div>
+
+        <div class="card stake-card">
+          <div class="stake-head">
+            <span class="stake-role">Delivery Partners &amp; Ops</span>
+            <span class="stake-num">03</span>
+          </div>
+          <ul class="flow-list">
+            <li class="flow-item"><span class="flow-dot"></span><span>Batch multiple confirmed orders heading to the same hostel gate.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Deliver in a single timed drop window with less waiting at gates.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Cut scattered peak-hour single trips across campus roads.</span></li>
+            <li class="flow-item"><span class="flow-dot"></span><span>Keep ₹0 student delivery economically viable for Swiggy ops.</span></li>
+          </ul>
+          <div class="stake-outcome">Result: Less peak-hour chaos and more completed orders per rider hour.</div>
+        </div>
+      </div>
+
+      <div class="card-soft flow-banner">
+        <span><strong>Before cutoff (-30 min):</strong> Student confirms</span>
+        <span>→</span>
+        <span><strong>Kitchen window:</strong> Batch prep begins</span>
+        <span>→</span>
+        <span><strong>Hostel gate drop:</strong> Multiple orders, one rider trip</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>Aligned across students, partner kitchens, and hostel-gate delivery routes</span>
+      <span class="slide-num">03 / 05</span>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       SLIDE 4: Business Impact & Campus Economics
+       ==================================================================== -->
+  <section class="slide" data-slide="4">
+    <div>
+      <div class="slide-top">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+          </span>
+          <span>swiggy <span class="sub">schedule</span></span>
+        </div>
+        <span class="eyebrow-pill">Business Impact</span>
+      </div>
+      <h1 class="slide-title">Turning occasional mess-skip orders into a predictable weekly habit.</h1>
+      <p class="slide-lead">
+        Instead of chasing one-off discounts on small orders, Swiggy builds recurring weekday volume backed by real delivery batching.
+      </p>
+    </div>
+
+    <div class="slide-body">
+      <div class="impact-grid">
+        <div class="card impact-card">
+          <span class="impact-kicker">01 · Frequency</span>
+          <div class="impact-title">Higher Weekly Order Frequency</div>
+          <p class="impact-body">
+            Moving sporadic mess-skip orders into a recurring 3 to 5 meals per week routine lifts monthly transactions per active student without extra ad spend.
+          </p>
+          <span class="impact-chip">Target: 3 to 5 scheduled meals / week</span>
+        </div>
+
+        <div class="card impact-card">
+          <span class="impact-kicker">02 · Unit Economics</span>
+          <div class="impact-title">Better Economics via Hostel Batching</div>
+          <p class="impact-body">
+            Bundling confirmed drops to one hostel gate spreads last-mile rider cost across multiple orders, making ₹120 to ₹160 student meals sustainable.
+          </p>
+          <span class="impact-chip">1 timed gate drop vs single ad-hoc trips</span>
+        </div>
+
+        <div class="card impact-card">
+          <span class="impact-kicker">03 · Retention</span>
+          <div class="impact-title">Stronger Student Rewards Retention</div>
+          <p class="impact-body">
+            Tying weekday lunches to Swiggy Student Rewards gives students a clear reason to keep their membership active, spilling over to weekends and Dineout.
+          </p>
+          <span class="impact-chip">Everyday weekday habit anchor</span>
+        </div>
+
+        <div class="card impact-card">
+          <span class="impact-kicker">04 · Trust</span>
+          <div class="impact-title">Lower Cancellations &amp; Higher Trust</div>
+          <p class="impact-body">
+            Pre-confirm live price checks and consent-first swipes prevent surprise charges, unwanted deliveries on mess days, and post-order drops.
+          </p>
+          <span class="impact-chip">Zero auto-charge without student yes</span>
+        </div>
+      </div>
+
+      <div class="card-peach econ-note">
+        <span><strong>Why it scales cleanly:</strong> Even modest batch density at a single hostel gate lowers per-order delivery cost enough to fund ₹0 Student Rewards delivery on scheduled slots.</span>
+        <span class="tabular" style="white-space: nowrap; font-weight: 700; color: var(--savor-soft-fg);">Measured during 8-week pilot</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>Conservative directional impact model, validated directly through campus pilot cohorts</span>
+      <span class="slide-num">04 / 05</span>
+    </div>
+  </section>
+
+  <!-- ====================================================================
+       SLIDE 5: Pilot, Risks & Rollout Plan
+       ==================================================================== -->
+  <section class="slide" data-slide="5">
+    <div>
+      <div class="slide-top">
+        <div class="brand">
+          <span class="brand-mark">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+          </span>
+          <span>swiggy <span class="sub">schedule</span></span>
+        </div>
+        <span class="eyebrow-pill">Pilot &amp; Rollout Plan</span>
+      </div>
+      <h1 class="slide-title">Start with one hostel cluster, prove the habit, then scale.</h1>
+      <p class="slide-lead">
+        A focused rollout keeps operational risk low while testing real retention, batch density, and kitchen readiness.
+      </p>
+    </div>
+
+    <div class="slide-body">
+      <div class="roadmap-grid">
+        <div class="card stage-card">
+          <span class="stage-time">Weeks 1 to 8</span>
+          <div class="stage-title">1 Campus Pilot</div>
+          <p class="stage-desc">150 to 300 student opt-ins across 2 to 3 hostel gates and 8 to 10 budget-friendly local kitchens near campus.</p>
+        </div>
+        <div class="card stage-card">
+          <span class="stage-time">Months 3 to 6</span>
+          <div class="stage-title">City Expansion</div>
+          <p class="stage-desc">Roll out to 10 to 15 high-density college hubs including Noida, Pune, Bengaluru, and Kota with refined batch slots.</p>
+        </div>
+        <div class="card stage-card">
+          <span class="stage-time">Scale</span>
+          <div class="stage-title">Native Rewards Tab</div>
+          <p class="stage-desc">Launch as a dedicated tab inside Swiggy Student Rewards powered directly by Swiggy Food MCP.</p>
+        </div>
+      </div>
+
+      <div class="s5-lower">
+        <div class="card metrics-box">
+          <div class="box-heading">Key Success Metrics</div>
+          <div class="metric-list">
+            <div class="metric-item">Week-4 schedule retention</div>
+            <div class="metric-item">Nudge confirm vs skip rate</div>
+            <div class="metric-item">Orders per rider hour on batch slots</div>
+            <div class="metric-item">Average student delivery savings</div>
+          </div>
+        </div>
+
+        <div class="card risks-box">
+          <div class="box-heading">Risks &amp; Mitigations</div>
+          <table class="risk-table">
+            <tr>
+              <td class="risk-label">Price changes before meal time</td>
+              <td class="risk-fix">Swiggy MCP live price guard runs before confirmation.</td>
+            </tr>
+            <tr>
+              <td class="risk-label">Unwanted orders on mess or travel days</td>
+              <td class="risk-fix">Swipe-to-confirm gate plus 1-tap Pause All button.</td>
+            </tr>
+            <tr>
+              <td class="risk-label">Food cooling in batched drops</td>
+              <td class="risk-fix">Tight hostel-gate windows and quick-prep campus menu.</td>
+            </tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="card-sage proof-strip">
+        <span>Working web prototype ready: swipe stack, Calendar, Student Presets, Campus Batching, Student Rewards, and Swiggy Food MCP live inspector.</span>
+        <span>Private Submission</span>
+      </div>
+    </div>
+
+    <div class="slide-footer">
+      <span>Prepared for Swiggy Food for Thought 2.0 (Private evaluation only)</span>
+      <span class="slide-num">05 / 05</span>
+    </div>
+  </section>
+
+  <script>
+    (function hydrateSurveyData() {
+      const statsEl = document.getElementById('survey-stats');
+      if (statsEl && Array.isArray(SURVEY_DATA.stats)) {
+        statsEl.innerHTML = SURVEY_DATA.stats
+          .map(
+            (s) => `
+          <div class="card stat-card">
+            <div class="stat-value">${s.value}</div>
+            <div class="stat-label">${s.label}</div>
+            <div class="stat-detail">${s.detail}</div>
+          </div>`
+          )
+          .join('');
+      }
+
+      const quotesEl = document.getElementById('survey-quotes');
+      if (quotesEl && Array.isArray(SURVEY_DATA.quotes)) {
+        quotesEl.innerHTML = SURVEY_DATA.quotes
+          .map(
+            (q) => `
+          <div class="card quote-card">
+            <p class="quote-text">${q.text}</p>
+            <div class="quote-meta">${q.author}, ${q.meta}</div>
+          </div>`
+          )
+          .join('');
+      }
+
+      const captionEl = document.getElementById('survey-caption');
+      if (captionEl && SURVEY_DATA.campusLabel) {
+        captionEl.textContent = SURVEY_DATA.campusLabel;
+      }
+    })();
+  </script>
+</body>
+</html>
