@@ -283,6 +283,44 @@ test('Hardening: POST /api/schedules as Rachit (Guest) returns 201 even when DEM
     assert.equal(createRes.status, 201);
     const body = await createRes.json();
     assert.equal(body.schedule?.title, 'Guest Lunch Plan');
+
+    // Confirm and Skip guest occurrences work cleanly when DEMO_MODE=false
+    const occs = body.generated_occurrences || [];
+    assert.ok(occs.length >= 2, 'expected at least 2 generated occurrences');
+
+    const confirmRes = await fetch(`${baseUrl}/api/confirmations/${occs[0].id}/confirm`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(confirmRes.status, 200);
+    const confirmBody = await confirmRes.json();
+    assert.equal(confirmBody.occurrence?.status, 'confirmed');
+
+    const skipRes = await fetch(`${baseUrl}/api/confirmations/${occs[1].id}/skip`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(skipRes.status, 200);
+    const skipBody = await skipRes.json();
+    assert.equal(skipBody.occurrence?.status, 'skipped');
+
+    // Verify deterministic guest occurrence ID stays identical across fresh creation
+    const freshA = await scheduleStore.createOccurrenceIdempotent({
+      user_id: DEMO_USER_ID,
+      schedule_id: 'sched-deterministic-check',
+      scheduled_date: '2026-12-28',
+      confirmation_deadline: '2026-12-28T07:00:00.000Z',
+    });
+    resetDemoState(true);
+    const freshB = await scheduleStore.createOccurrenceIdempotent({
+      user_id: DEMO_USER_ID,
+      schedule_id: 'sched-deterministic-check',
+      scheduled_date: '2026-12-28',
+      confirmation_deadline: '2026-12-28T07:00:00.000Z',
+    });
+    assert.equal(freshA.occurrence.id, freshB.occurrence.id);
   } finally {
     env.isDemoMode = prevDemoMode;
     server.close();

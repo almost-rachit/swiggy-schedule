@@ -21,6 +21,19 @@ function resolveClientForUser(userId, dbClient) {
   return getSupabaseClient();
 }
 
+function isGuestOwnedOccurrenceInDemoStore(occurrenceId, dbClient) {
+  if (dbClient) return false;
+  const state = ensureDemoState();
+  return state.scheduled_orders.some(
+    (o) => o.id === occurrenceId && o.user_id === DEMO_USER_ID
+  );
+}
+
+function makeDeterministicGuestUuid(seed) {
+  const hex = crypto.createHash('sha256').update(String(seed)).digest('hex');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
 const DEFAULT_DEMO_DB_PATH = process.env.VERCEL
   ? path.join(os.tmpdir(), 'demo-db.json')
   : path.resolve(__dirname, '../../data/demo-db.json');
@@ -847,7 +860,9 @@ export const scheduleStore = {
 
     const supabase = isGuestOcc ? null : getSupabaseClient();
     const record = {
-      id: crypto.randomUUID(),
+      id: isGuestOcc
+        ? makeDeterministicGuestUuid(`guest-occ:${payload.schedule_id}:${payload.scheduled_date}`)
+        : crypto.randomUUID(),
       user_id: payload.user_id ?? null,
       schedule_id: payload.schedule_id,
       schedule_title_snapshot: payload.schedule_title_snapshot ?? null,
@@ -1241,7 +1256,9 @@ export const scheduleStore = {
   },
 
   async updateOccurrence(occurrenceId, patch, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = isGuestOwnedOccurrenceInDemoStore(occurrenceId, dbClient)
+      ? null
+      : dbClient || getSupabaseClient();
     if (!supabase) {
       const state = ensureDemoState();
       const idx = state.scheduled_orders.findIndex((o) => o.id === occurrenceId);
@@ -1277,7 +1294,9 @@ export const scheduleStore = {
    * Prevents race conditions between concurrent workers or multi-process confirmations.
    */
   async updateOccurrenceIfStatus(occurrenceId, expectedStatuses, patch, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = isGuestOwnedOccurrenceInDemoStore(occurrenceId, dbClient)
+      ? null
+      : dbClient || getSupabaseClient();
     if (!supabase) {
       const state = ensureDemoState();
       const idx = state.scheduled_orders.findIndex((o) => o.id === occurrenceId);
@@ -1431,7 +1450,7 @@ export const scheduleStore = {
   },
 
   async upsertOrderHistory(entry) {
-    const supabase = getSupabaseClient();
+    const supabase = resolveClientForUser(entry?.user_id, null);
     const record = {
       id: crypto.randomUUID(),
       user_id: entry.user_id,
@@ -1492,7 +1511,7 @@ export const scheduleStore = {
   },
 
   async deleteOrderHistoryByOccurrenceId(occurrenceId, userId) {
-    const supabase = getSupabaseClient();
+    const supabase = resolveClientForUser(userId, null);
     if (!supabase) {
       const state = ensureDemoState();
       if (!Array.isArray(state.order_history)) return false;
@@ -1518,7 +1537,7 @@ export const scheduleStore = {
   },
 
   async listOrderHistory(userId, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     if (!supabase) {
       const state = ensureDemoState();
       if (!Array.isArray(state.order_history)) state.order_history = [];
@@ -1910,7 +1929,7 @@ export const scheduleStore = {
   },
 
   async createAppNotificationIdempotent(payload, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(payload?.user_id, dbClient);
     const record = {
       id: crypto.randomUUID(),
       user_id: payload.user_id,
