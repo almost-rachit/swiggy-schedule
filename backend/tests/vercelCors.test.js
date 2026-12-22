@@ -35,6 +35,16 @@ test('Vercel CORS: OPTIONS preflight and POST /api/auth/demo-login succeed from 
     assert.equal(loginRes.headers.get('access-control-allow-origin'), VERCEL_ORIGIN);
     const body = await loginRes.json();
     assert.ok(body.access_token, 'Expected access_token in demo-login response');
+
+    const meRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: {
+        Origin: VERCEL_ORIGIN,
+        Authorization: `Bearer ${body.access_token}`,
+      },
+    });
+    assert.equal(meRes.status, 200);
+    const meBody = await meRes.json();
+    assert.ok(meBody.user?.id, 'Expected user object from /api/auth/me with guest token');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

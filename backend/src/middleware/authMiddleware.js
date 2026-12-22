@@ -3,15 +3,22 @@ import { env } from '../config/env.js';
 import { getSupabaseAnonClient, getSupabaseUserClient } from '../config/supabase.js';
 import { scheduleStore } from '../db/scheduleStore.js';
 
-// Ephemeral server-side HMAC secret for Demo Mode signed tokens
+// Deterministic HMAC secret so every Vercel serverless instance signs/verifies guest tokens identically
 const DEMO_TOKEN_SECRET =
-  process.env.DEMO_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
+  process.env.DEMO_TOKEN_SECRET ||
+  (process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? crypto
+        .createHash('sha256')
+        .update(`${process.env.SUPABASE_SERVICE_ROLE_KEY}:guest-session`)
+        .digest('hex')
+    : 'swiggy-schedule-dev-guest-secret-v1');
 
 export function issueDemoToken(user, ttlSeconds = 86400) {
   const payload = {
     sub: user.id,
     email: user.email,
     name: user.name,
+    is_guest: Boolean(user.is_guest),
     exp: Math.floor(Date.now() / 1000) + ttlSeconds,
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -72,7 +79,8 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    if (env.isDemoMode) {
+    // Always accept valid signed guest/demo tokens first (even when DEMO_MODE=false)
+    if (token.startsWith('demo.')) {
       const payload = verifyDemoToken(token);
       if (!payload) {
         const message = 'Invalid or expired demo session token';
@@ -83,24 +91,46 @@ export async function requireAuth(req, res, next) {
           requestId: req.id || null,
         });
       }
-      const profile = await scheduleStore.getProfileById(payload.sub);
-      if (!profile) {
-        const message = 'User account not found';
-        return res.status(401).json({
-          error: { code: 'UNAUTHORIZED', message },
-          code: 'UNAUTHORIZED',
-          message,
-          requestId: req.id || null,
-        });
+      if (env.isDemoMode) {
+        const profile = await scheduleStore.getProfileById(payload.sub);
+        if (!profile && !payload.is_guest) {
+          const message = 'User account not found';
+          return res.status(401).json({
+            error: { code: 'UNAUTHORIZED', message },
+            code: 'UNAUTHORIZED',
+            message,
+            requestId: req.id || null,
+          });
+        }
+        req.user = {
+          id: profile?.id || payload.sub,
+          email: profile?.email || payload.email,
+          name: profile?.name || payload.name || 'Rachit (Guest)',
+          is_guest: Boolean(payload.is_guest),
+        };
+      } else {
+        // Stateless guest verification across Vercel serverless Lambdas
+        req.user = {
+          id: payload.sub,
+          email: payload.email,
+          name: payload.name || 'Rachit (Guest)',
+          is_guest: true,
+        };
       }
-      req.user = {
-        id: profile.id,
-        email: profile.email,
-        name: profile.name,
-      };
+      req.isDemo = true;
       req.accessToken = token;
       req.dbClient = null;
       return next();
+    }
+
+    if (env.isDemoMode) {
+      const message = 'Invalid or expired demo session token';
+      return res.status(401).json({
+        error: { code: 'UNAUTHORIZED', message },
+        code: 'UNAUTHORIZED',
+        message,
+        requestId: req.id || null,
+      });
     }
 
     const anonClient = getSupabaseAnonClient();
@@ -141,14 +171,22 @@ export async function optionalAuth(req, _res, next) {
       : '';
     if (!token) return next();
 
-    if (env.isDemoMode) {
+    if (token.startsWith('demo.')) {
       const payload = verifyDemoToken(token);
       if (!payload) return next();
-      const profile = await scheduleStore.getProfileById(payload.sub);
-      if (!profile) return next();
-      req.user = { id: profile.id, email: profile.email, name: profile.name };
+      req.user = {
+        id: payload.sub,
+        email: payload.email,
+        name: payload.name || 'Rachit (Guest)',
+        is_guest: Boolean(payload.is_guest),
+      };
+      req.isDemo = true;
       req.accessToken = token;
       req.dbClient = null;
+      return next();
+    }
+
+    if (env.isDemoMode) {
       return next();
     }
 

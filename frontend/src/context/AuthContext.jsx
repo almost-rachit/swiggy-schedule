@@ -41,19 +41,51 @@ export function AuthProvider({ children }) {
     if (supabase) {
       supabase.auth
         .getSession()
-        .then(({ data }) => {
+        .then(async ({ data }) => {
           if (!mounted) return;
-          setUser(mapSupabaseUser(data?.session?.user));
-          setLoading(false);
+          if (data?.session?.user) {
+            setUser(mapSupabaseUser(data.session.user));
+            setLoading(false);
+            return;
+          }
+          // Keep active Guest session when Supabase session is null
+          const guestToken = getDemoToken();
+          if (guestToken) {
+            try {
+              const res = await apiRequest('/auth/me', { token: guestToken, skipAuthEvent: true });
+              if (mounted && res?.user) {
+                setUser(res.user);
+                setLoading(false);
+                return;
+              }
+            } catch {
+              setDemoToken('');
+            }
+          }
+          if (mounted) {
+            setUser(null);
+            setLoading(false);
+          }
         })
         .catch(() => {
           if (mounted) setLoading(false);
         });
 
-      const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-        if (mounted) {
-          setUser(mapSupabaseUser(session?.user));
+      const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+        if (!mounted) return;
+        if (session?.user) {
+          setDemoToken('');
+          setUser(mapSupabaseUser(session.user));
+          return;
         }
+        // Do not wipe an active Guest session on INITIAL_SESSION/null events
+        if (event !== 'SIGNED_OUT' && getDemoToken()) {
+          return;
+        }
+        if (event === 'SIGNED_OUT' && getDemoToken()) {
+          return;
+        }
+        setUser(null);
       });
 
       return () => {
