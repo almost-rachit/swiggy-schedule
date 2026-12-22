@@ -14,6 +14,7 @@ const hasSupabaseCredentials =
 
 const demoModeEnv = process.env.DEMO_MODE;
 const isDemoMode = demoModeEnv === 'true' || !hasSupabaseCredentials;
+const allowGuestLogin = String(process.env.ALLOW_GUEST_LOGIN || '').toLowerCase() !== 'false';
 
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
 const hasGeminiKey =
@@ -60,6 +61,7 @@ export const env = {
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:5173',
   allowedOrigins,
   isDemoMode,
+  allowGuestLogin,
   supabase: {
     url: supabaseUrl,
     anonKey: supabaseAnonKey,

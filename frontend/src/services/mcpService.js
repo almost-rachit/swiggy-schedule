@@ -11,3 +11,10 @@ export async function fetchMcpTracesApi(limit = 10) {
 export async function fetchMcpAddressesApi() {
   return apiRequest('/mcp/addresses');
 }
+
+export async function callMcpToolApi(tool, args = {}) {
+  return apiRequest('/mcp/call', {
+    method: 'POST',
+    body: { tool, arguments: args },
+  });
+}

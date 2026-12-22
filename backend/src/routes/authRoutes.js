@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { getSupabaseAnonClient, getSupabaseClient } from '../config/supabase.js';
 import { DEMO_USER_ID } from '../db/demoSeed.js';
 import { scheduleStore } from '../db/scheduleStore.js';
-import { issueDemoToken, requireAuth } from '../middleware/authMiddleware.js';
+import { isGuestLoginEnabled, issueDemoToken, requireAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
@@ -141,7 +141,17 @@ router.post('/login', async (req, res, next) => {
   }
 });
 
-router.post('/demo-login', async (_req, res) => {
+router.post('/demo-login', async (req, res) => {
+  if (!isGuestLoginEnabled()) {
+    const message = 'Guest login is disabled in this environment.';
+    return res.status(403).json({
+      error: { code: 'GUEST_LOGIN_DISABLED', message },
+      code: 'GUEST_LOGIN_DISABLED',
+      message,
+      requestId: req.id || null,
+    });
+  }
+
   const guestFallback = {
     id: DEMO_USER_ID,
     name: 'Rachit (Guest)',

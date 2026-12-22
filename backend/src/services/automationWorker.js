@@ -113,7 +113,7 @@ async function prepareDueOccurrences({
       idempotency_key: jobKey,
       status: 'running',
     });
-    if (!jobCreated && job?.status === 'completed') continue;
+    if (!jobCreated && (job?.status === 'completed' || job?.status === 'running')) continue;
 
     try {
       const basePreferences = await scheduleStore.getFoodPreferences(occ.user_id);

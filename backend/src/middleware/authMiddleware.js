@@ -3,6 +3,11 @@ import { env } from '../config/env.js';
 import { getSupabaseAnonClient, getSupabaseUserClient } from '../config/supabase.js';
 import { scheduleStore } from '../db/scheduleStore.js';
 
+export function isGuestLoginEnabled() {
+  if (env.isDemoMode) return true;
+  return String(process.env.ALLOW_GUEST_LOGIN || '').toLowerCase() !== 'false';
+}
+
 // Deterministic HMAC secret so every Vercel serverless instance signs/verifies guest tokens identically
 const DEMO_TOKEN_SECRET =
   process.env.DEMO_TOKEN_SECRET ||
@@ -79,8 +84,17 @@ export async function requireAuth(req, res, next) {
       });
     }
 
-    // Always accept valid signed guest/demo tokens first (even when DEMO_MODE=false)
+    // Accept valid signed guest/demo tokens unless ALLOW_GUEST_LOGIN=false
     if (token.startsWith('demo.')) {
+      if (!isGuestLoginEnabled()) {
+        const message = 'Guest sessions are disabled in this environment';
+        return res.status(401).json({
+          error: { code: 'GUEST_LOGIN_DISABLED', message },
+          code: 'GUEST_LOGIN_DISABLED',
+          message,
+          requestId: req.id || null,
+        });
+      }
       const payload = verifyDemoToken(token);
       if (!payload) {
         const message = 'Invalid or expired demo session token';
@@ -172,6 +186,7 @@ export async function optionalAuth(req, _res, next) {
     if (!token) return next();
 
     if (token.startsWith('demo.')) {
+      if (!isGuestLoginEnabled()) return next();
       const payload = verifyDemoToken(token);
       if (!payload) return next();
       req.user = {

@@ -436,6 +436,8 @@ export async function recommendMealForUser({
       food_item: null,
       pricing: null,
       source: 'safe_fallback',
+      ai_grounding: 'catalogue_fallback',
+      catalogue_verified: true,
       reasons: [
         `No available ${mealType} dish matches ${dietaryLabel} rules under ₹${budget}.`,
         'Try raising your budget cap or clearing disliked items to unlock more options.',
@@ -491,7 +493,12 @@ ${JSON.stringify(compactCatalogue, null, 2)}`;
       );
 
       const rawText = String(interaction?.output_text || '').trim();
-      const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+      // strip optional markdown code fences before extracting JSON object
+      const cleanedText = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '')
+        .trim();
+      const jsonMatch = cleanedText.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         const parsed = JSON.parse(jsonMatch[0]);
         const check = validateAiCandidate({
@@ -522,6 +529,8 @@ ${JSON.stringify(compactCatalogue, null, 2)}`;
             food_item: check.foodItem,
             pricing: check.pricing,
             source: 'gemini_api',
+            ai_grounding: 'gemini_grounded',
+            catalogue_verified: true,
             reasons: geminiReasons.length > 0 ? geminiReasons : reasons,
             matched_tags: matchedTags,
             explanation:
@@ -554,6 +563,8 @@ ${JSON.stringify(compactCatalogue, null, 2)}`;
     food_item: fallbackPick.foodItem,
     pricing: fallbackPick.pricing,
     source: 'deterministic_fallback',
+    ai_grounding: 'catalogue_fallback',
+    catalogue_verified: true,
     reasons: fallbackPick.reasons,
     matched_tags: fallbackPick.matchedTags,
     explanation: fallbackPick.explanation,

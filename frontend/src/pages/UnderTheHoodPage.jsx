@@ -37,6 +37,10 @@ const TOOL_DESCRIPTIONS = {
     label: 'report_demand_adjustment',
     desc: 'Reports early student skips and pauses so kitchens reduce prep food waste.',
   },
+  swiggy_track_order: {
+    label: 'track_order',
+    desc: 'Returns simulated hostel-gate ETA and delivery stage updates in sandbox mode.',
+  },
 };
 
 const STAKEHOLDERS = [
@@ -137,13 +141,15 @@ export default function UnderTheHoodPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-savor-fg">Swiggy Food MCP</h2>
-                <Badge tone="success">
+                <Badge tone={statusData?.mode === 'live' ? 'success' : 'warning'}>
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Connected</span>
+                  <span>{statusData?.mode === 'live' ? 'LIVE' : 'SANDBOX MODE'}</span>
                 </Badge>
               </div>
               <p className="mt-0.5 text-xs text-savor-secondary tabular-nums">
-                {statusData?.mode === 'live' ? 'Live transport' : 'Sandbox mode'}
+                {statusData?.mode === 'live'
+                  ? 'Live transport enabled'
+                  : 'Simulated sandbox adapter (no external Swiggy dispatch)'}
                 {addressCount > 0 ? ` · ${addressCount} campus gates loaded` : ''}
               </p>
             </div>

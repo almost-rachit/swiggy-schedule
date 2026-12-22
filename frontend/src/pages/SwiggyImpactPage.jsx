@@ -84,7 +84,7 @@ export default function SwiggyImpactPage() {
           <Badge tone="neutral">Food for Thought 2.0 · Judge View</Badge>
           <h1 className="savor-page-title mt-2">Swiggy Impact &amp; MCP</h1>
           <p className="mt-1 text-sm text-savor-secondary">
-            Campus unit economics, n=15 student validation, and live Swiggy MCP tool execution.
+            Campus unit economics, n=15 student validation, and Swiggy MCP adapter activity.
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={loadMcp} disabled={loading}>
@@ -195,18 +195,25 @@ export default function SwiggyImpactPage() {
         </div>
       </Card>
 
-      {/* 3. Live Swiggy MCP Activity Feed */}
+      {/* 3. Swiggy MCP Activity Feed */}
       <Card className="space-y-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Cpu className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-            <h2 className="text-base font-bold text-savor-fg">Live Swiggy MCP activity</h2>
+            <h2 className="text-base font-bold text-savor-fg">Swiggy MCP activity</h2>
           </div>
-          <Badge tone="success">
+          <Badge tone={mcpStatus?.mode === 'live' ? 'success' : 'warning'}>
             <CheckCircle2 className="mr-1 h-3 w-3" aria-hidden="true" />
-            Connected ({mcpStatus?.mode || 'sandbox'})
+            {mcpStatus?.mode === 'live' ? 'LIVE' : 'SANDBOX MODE'}
           </Badge>
         </div>
+
+        {mcpStatus?.mode !== 'live' && (
+          <p className="rounded-xl border border-savor-border bg-savor-subtle px-3 py-2 text-xs text-savor-secondary">
+            {mcpStatus?.disclaimer ||
+              'Simulated Swiggy MCP sandbox response. No live order or external restaurant dispatch was placed.'}
+          </p>
+        )}
 
         <div className="flex flex-wrap gap-1.5">
           {(mcpStatus?.tools || [
@@ -228,7 +235,7 @@ export default function SwiggyImpactPage() {
 
         {traces.length === 0 ? (
           <p className="text-xs text-savor-muted">
-            No MCP tool calls recorded in this session yet. Browse menus, confirm a meal, or track an order to see live traces.
+            No MCP tool calls recorded in this session yet. Browse menus, confirm a meal, or track an order to see sandbox traces.
           </p>
         ) : (
           <div className="divide-y divide-savor-border text-xs">
@@ -236,11 +243,11 @@ export default function SwiggyImpactPage() {
               <div key={tr.id} className="flex items-center justify-between gap-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <Activity className="h-3.5 w-3.5 shrink-0 text-savor-primary" aria-hidden="true" />
-                  <span className="font-semibold text-savor-fg">{tr.tool}</span>
+                  <span className="font-semibold text-savor-fg">{tr.tool_name || tr.tool}</span>
                   <span className="truncate text-savor-secondary">{tr.summary}</span>
                 </div>
                 <span className="shrink-0 text-[11px] text-savor-muted tabular-nums">
-                  {tr.duration_ms}ms
+                  {tr.latency_ms ?? tr.duration_ms ?? 0}ms
                 </span>
               </div>
             ))}

@@ -5,6 +5,105 @@ import { calculatePricing } from './aiRecommendationService.js';
 
 const MAX_TRACES_PER_SESSION = 80;
 const MCP_PROTOCOL_VERSION = '2025-03-26';
+const DEFAULT_MCP_TIMEOUT_MS = 8000;
+export const SANDBOX_DISCLAIMER =
+  'Simulated Swiggy MCP sandbox response. No live order or external restaurant dispatch was placed.';
+const VALID_MCP_TOOL_NAMES = new Set([
+  'swiggy_get_saved_addresses',
+  'swiggy_search_menu',
+  'swiggy_verify_item',
+  'swiggy_create_cart',
+  'swiggy_report_demand_adjustment',
+  'swiggy_track_order',
+]);
+
+function makeMcpError(code, message, status = 400) {
+  return Object.assign(new Error(message), { code, status });
+}
+
+function logMcpCall({ toolName, mode, durationMs, status, requestId = null, errorCode = null }) {
+  const entry = {
+    event: 'mcp_tool_call',
+    toolName,
+    mode: String(mode || 'SANDBOX').toUpperCase(),
+    durationMs: Math.max(0, Math.round(Number(durationMs) || 0)),
+    status,
+    requestId: requestId || null,
+    errorCode: errorCode || null,
+    ts: new Date().toISOString(),
+  };
+  console.info(JSON.stringify(entry));
+}
+
+export function validateMcpToolArgs(toolName, args = {}) {
+  if (!VALID_MCP_TOOL_NAMES.has(toolName)) {
+    throw makeMcpError('MCP_TOOL_NOT_FOUND', `Unknown Swiggy MCP tool: ${toolName}`, 404);
+  }
+  if (!args || typeof args !== 'object' || Array.isArray(args)) {
+    throw makeMcpError('MCP_VALIDATION_ERROR', 'Tool arguments must be a JSON object', 400);
+  }
+
+  if (toolName === 'swiggy_get_saved_addresses') {
+    if (!args.userId || typeof args.userId !== 'string' || !args.userId.trim()) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'userId (non-empty string) is required', 400);
+    }
+    return;
+  }
+
+  if (toolName === 'swiggy_search_menu') {
+    if (args.query !== undefined && typeof args.query !== 'string') {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'query must be a string', 400);
+    }
+    if (args.cuisine !== undefined && typeof args.cuisine !== 'string') {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'cuisine must be a string', 400);
+    }
+    if (args.maxPrice !== undefined && (!Number.isFinite(Number(args.maxPrice)) || Number(args.maxPrice) < 0)) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'maxPrice must be a non-negative number', 400);
+    }
+    if (args.vegOnly !== undefined && typeof args.vegOnly !== 'boolean') {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'vegOnly must be a boolean', 400);
+    }
+    return;
+  }
+
+  if (toolName === 'swiggy_verify_item') {
+    if (!args.itemId || typeof args.itemId !== 'string' || !args.itemId.trim()) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'itemId (non-empty string) is required', 400);
+    }
+    return;
+  }
+
+  if (toolName === 'swiggy_create_cart') {
+    if (!args.userId || typeof args.userId !== 'string' || !args.userId.trim()) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'userId (non-empty string) is required', 400);
+    }
+    const resolvedItemId = args.itemId || args.item?.id;
+    if (!resolvedItemId || typeof resolvedItemId !== 'string' || !resolvedItemId.trim()) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'itemId (non-empty string) is required', 400);
+    }
+    return;
+  }
+
+  if (toolName === 'swiggy_report_demand_adjustment') {
+    if (
+      args.skippedCount === undefined ||
+      !Number.isFinite(Number(args.skippedCount)) ||
+      Number(args.skippedCount) < 0
+    ) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'skippedCount (non-negative number) is required', 400);
+    }
+    if (!args.dateRange || typeof args.dateRange !== 'string' || !args.dateRange.trim()) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'dateRange (non-empty string) is required', 400);
+    }
+    return;
+  }
+
+  if (toolName === 'swiggy_track_order') {
+    if (!args.orderId || typeof args.orderId !== 'string' || !args.orderId.trim()) {
+      throw makeMcpError('MCP_VALIDATION_ERROR', 'orderId (non-empty string) is required', 400);
+    }
+  }
+}
 
 export const SWIGGY_MCP_TOOLS = [
   {
@@ -355,13 +454,16 @@ async function handleSandboxJsonRpc(rpcRequest) {
       jsonrpc: '2.0',
       id,
       result: {
-        structuredContent: { cart },
+        structuredContent: {
+          cart,
+          simulated: true,
+        },
         content: [
           {
             type: 'text',
-            text: `Cart ${cartId} staged for ${item.name} (${addressLabel})${
+            text: `[SANDBOX] Cart ${cartId} staged for ${item.name} (${addressLabel})${
               studentRewardsApplied ? ` · Saved ₹${deliverySavings} via Student Rewards` : ''
-            }.`,
+            }. Simulated only, no live order placed.`,
           },
         ],
       },
@@ -405,19 +507,21 @@ async function handleSandboxJsonRpc(rpcRequest) {
       id,
       result: {
         structuredContent: {
+          simulated: true,
           tracking: {
             order_id: orderId,
             stage: 'out_for_gate',
             eta_minutes: 14,
             delay_minutes: 0,
             drop_point: addressLabel,
+            simulated: true,
             updated_at: new Date().toISOString(),
           },
         },
         content: [
           {
             type: 'text',
-            text: `Order ${orderId} is on time (14 min ETA) to ${addressLabel}.`,
+            text: `[SANDBOX] Simulated tracking for ${orderId} (14 min sample ETA) to ${addressLabel}.`,
           },
         ],
       },
@@ -431,10 +535,10 @@ async function handleSandboxJsonRpc(rpcRequest) {
   };
 }
 
-async function callLiveHttpJsonRpc(rpcRequest, { fetchOverride } = {}) {
+async function callLiveHttpJsonRpc(rpcRequest, { fetchOverride, timeoutMs } = {}) {
   const fetcher = fetchOverride || globalThis.fetch;
   if (typeof fetcher !== 'function') {
-    throw new Error('HTTP fetch unavailable for Live MCP transport');
+    throw makeMcpError('MCP_UNAVAILABLE', 'HTTP fetch unavailable for Live MCP transport', 503);
   }
   const headers = {
     'Content-Type': 'application/json',
@@ -444,33 +548,70 @@ async function callLiveHttpJsonRpc(rpcRequest, { fetchOverride } = {}) {
     headers.Authorization = `Bearer ${env.mcp.token}`;
   }
 
-  const response = await fetcher(env.mcp.url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(rpcRequest),
-    signal: AbortSignal.timeout(env.mcp.timeoutMs || 5000),
+  const effectiveTimeout = Number(timeoutMs || env.mcp.timeoutMs || DEFAULT_MCP_TIMEOUT_MS);
+  const controller = new AbortController();
+  let timerId = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => {
+      controller.abort();
+      reject(
+        makeMcpError('MCP_TIMEOUT', `Live MCP request timed out after ${effectiveTimeout}ms`, 504)
+      );
+    }, effectiveTimeout);
+    if (typeof timerId.unref === 'function') timerId.unref();
   });
-  if (!response.ok) {
-    throw new Error(`Live MCP HTTP ${response.status}`);
+
+  try {
+    const response = await Promise.race([
+      fetcher(env.mcp.url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(rpcRequest),
+        signal: controller.signal,
+      }),
+      timeoutPromise,
+    ]);
+    if (!response.ok) {
+      throw makeMcpError('MCP_UNAVAILABLE', `Live MCP HTTP ${response.status}`, 502);
+    }
+    const data = await response.json();
+    if (data?.error) {
+      throw makeMcpError(
+        'MCP_UNAVAILABLE',
+        data.error.message || 'Live MCP JSON-RPC error',
+        502
+      );
+    }
+    return data;
+  } catch (err) {
+    if (err?.code === 'MCP_TIMEOUT' || err?.code === 'MCP_UNAVAILABLE') {
+      throw err;
+    }
+    if (err?.name === 'AbortError' || err?.name === 'TimeoutError') {
+      throw makeMcpError('MCP_TIMEOUT', `Live MCP request timed out after ${effectiveTimeout}ms`, 504);
+    }
+    throw makeMcpError('MCP_UNAVAILABLE', err?.message || 'Live MCP transport failure', 503);
+  } finally {
+    if (timerId) clearTimeout(timerId);
   }
-  const data = await response.json();
-  if (data?.error) {
-    throw new Error(data.error.message || 'Live MCP JSON-RPC error');
-  }
-  return data;
 }
 
 export const swiggyMcpService = {
   getStatus() {
     const mode = env.mcp.enabled ? 'live' : 'sandbox';
+    const isSandbox = mode !== 'live';
     return {
       connected: true,
       mode,
+      mode_label: isSandbox ? 'SANDBOX' : 'LIVE',
+      simulated: isSandbox,
+      disclaimer: isSandbox ? SANDBOX_DISCLAIMER : null,
       transport: env.mcp.enabled ? 'streamable-http' : 'jsonrpc-sandbox',
       protocol_version: MCP_PROTOCOL_VERSION,
       server_name: 'swiggy-food-mcp',
       url_configured: Boolean(env.mcp.url),
       token_configured: Boolean(env.mcp.token),
+      timeout_ms: Number(env.mcp.timeoutMs || DEFAULT_MCP_TIMEOUT_MS),
       tools_count: SWIGGY_MCP_TOOLS.length,
       tools: SWIGGY_MCP_TOOLS.map((t) => ({
         name: t.name,
@@ -507,8 +648,27 @@ export const swiggyMcpService = {
     };
   },
 
-  async callTool(toolName, args = {}, { userId = null, fetchOverride, summaryOverride } = {}) {
+  async callTool(
+    toolName,
+    args = {},
+    { userId = null, requestId = null, fetchOverride, summaryOverride, timeoutMs } = {}
+  ) {
     const startedAt = Date.now();
+    try {
+      validateMcpToolArgs(toolName, args);
+    } catch (validationErr) {
+      const durationMs = Date.now() - startedAt;
+      logMcpCall({
+        toolName,
+        mode: env.mcp.enabled ? 'LIVE' : 'SANDBOX',
+        durationMs,
+        status: 'error',
+        requestId,
+        errorCode: validationErr.code,
+      });
+      throw validationErr;
+    }
+
     const rpcRequest = {
       jsonrpc: '2.0',
       id: crypto.randomUUID(),
@@ -522,14 +682,19 @@ export const swiggyMcpService = {
     let transport = 'jsonrpc-sandbox';
     let mode = 'sandbox';
     let rpcResponse = null;
+    let fallbackErrorCode = null;
 
     const activeFetch = fetchOverride || mcpFetchOverride;
     if ((env.mcp.enabled && env.mcp.url) || typeof fetchOverride === 'function') {
       try {
-        rpcResponse = await callLiveHttpJsonRpc(rpcRequest, { fetchOverride: activeFetch });
+        rpcResponse = await callLiveHttpJsonRpc(rpcRequest, {
+          fetchOverride: activeFetch,
+          timeoutMs,
+        });
         transport = 'streamable-http';
         mode = 'live';
-      } catch {
+      } catch (liveErr) {
+        fallbackErrorCode = liveErr?.code || 'MCP_UNAVAILABLE';
         rpcResponse = await handleSandboxJsonRpc(rpcRequest);
         transport = 'sandbox_fallback';
         mode = 'sandbox';
@@ -539,7 +704,10 @@ export const swiggyMcpService = {
     }
 
     const latencyMs = Date.now() - startedAt;
+    const isSandbox = mode !== 'live';
     if (rpcResponse?.error) {
+      const errCode =
+        rpcResponse.error.code === -32601 ? 'MCP_TOOL_NOT_FOUND' : 'MCP_VALIDATION_ERROR';
       const trace = appendTrace({
         userId,
         toolName,
@@ -547,9 +715,20 @@ export const swiggyMcpService = {
         status: 'error',
         latencyMs,
         summary: rpcResponse.error.message || 'Tool execution failed',
+        metadata: { mode, simulated: isSandbox, error_code: errCode },
+      });
+      logMcpCall({
+        toolName,
+        mode: isSandbox ? 'SANDBOX' : 'LIVE',
+        durationMs: latencyMs,
+        status: 'error',
+        requestId,
+        errorCode: errCode,
       });
       throw Object.assign(new Error(rpcResponse.error.message || 'Swiggy MCP tool failed'), {
         trace,
+        code: errCode,
+        status: errCode === 'MCP_TOOL_NOT_FOUND' ? 404 : 400,
       });
     }
 
@@ -566,11 +745,27 @@ export const swiggyMcpService = {
       status: 'ok',
       latencyMs,
       summary: contentText,
+      metadata: {
+        mode,
+        simulated: isSandbox,
+        fallback_reason: fallbackErrorCode,
+      },
+    });
+    logMcpCall({
+      toolName,
+      mode: isSandbox ? 'SANDBOX' : 'LIVE',
+      durationMs: latencyMs,
+      status: 'ok',
+      requestId,
+      errorCode: fallbackErrorCode,
     });
 
     return {
       ok: true,
       mode,
+      mode_label: isSandbox ? 'SANDBOX' : 'LIVE',
+      simulated: isSandbox,
+      disclaimer: isSandbox ? SANDBOX_DISCLAIMER : null,
       transport,
       latency_ms: trace.latency_ms,
       data: result.structuredContent || result,

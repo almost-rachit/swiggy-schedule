@@ -84,14 +84,54 @@ flowchart LR
 
 | Check | Result |
 |---|---|
-| Backend Test Suite (`DEMO_MODE=true TZ=UTC npm test`) | `102/102` passing (`0` failed) |
-| Database Migrations (`supabase/migrations/`) | `23` migrations verified (`MIGRATIONS_OK`) |
-| Frontend ESLint (`cd frontend && npm run lint`) | `0` errors (`5` pre-existing `react-refresh/only-export-components` warnings) |
+| Backend Test Suite (`DEMO_MODE=true TZ=UTC npm test`) | `102+` passing (`0` failed; see latest test run) |
+| Database Migrations (`supabase/migrations/`) | `24` migrations (`001` through `024`, RLS + explicit grants + atomic worker claim) |
+| Frontend ESLint (`cd frontend && npm run lint`) | `0` errors |
 | Frontend Production Build (`cd frontend && npm run build`) | Clean build, all chunks under `500 kB` |
 | Live Health Check (`GET /api/health`) | `200 OK` (`mode: "supabase"`, `supabaseConfigured: true`) |
 | Live Security Probes | `401` on unauthenticated & tampered HMAC tokens; `204` CORS preflight |
 | Live Burst Stability | `15/15` parallel requests returned `200` (zero `429`s) |
 | Copy & Repo Hygiene | `0` em-dashes, `0` en-dashes, `0` legacy terminology strings, `0` `.DS_Store` files |
+
+---
+
+## Swiggy Food MCP Sandbox Mode
+
+All 6 Swiggy Food MCP tools are implemented in `backend/src/services/swiggyMcpService.js` and exposed via `/api/mcp/status`, `/api/mcp/traces`, `/api/mcp/addresses`, and `/api/mcp/call`:
+
+1. `swiggy_get_saved_addresses`
+2. `swiggy_search_menu`
+3. `swiggy_verify_item`
+4. `swiggy_create_cart`
+5. `swiggy_report_demand_adjustment`
+6. `swiggy_track_order`
+
+- **Why Sandbox Mode is Active:** Public live Swiggy merchant and consumer ordering APIs are not available for external prototypes.
+- **Mode Switching:** Defaults safely to `SANDBOX` (`mode: "sandbox"`, `mode_label: "SANDBOX"`, `simulated: true`). Set `SWIGGY_MCP_ENABLED=true`, `SWIGGY_MCP_URL`, and `SWIGGY_MCP_TOKEN` to switch to `LIVE` transport.
+- **Safety Guarantees:** Strict input validation (`400 MCP_VALIDATION_ERROR`), unknown tool protection (`404 MCP_TOOL_NOT_FOUND`), `8000ms` timeout via `AbortController`, structured JSON call logging (no secrets or PII), and explicit sandbox disclaimers on both API responses and UI pages (`Swiggy Impact & MCP`, `Under the Hood`).
+
+---
+
+## AI Grounding & Fallback Safety
+
+- **Catalogue Grounding:** Every Gemini recommendation is cross-checked against the verified restaurant and dish catalogue (`validateAiCandidate`). Hallucinated dishes, unavailable items, dietary violations, and over-budget items are rejected in code.
+- **Safe Parsing:** Markdown code fences are stripped before JSON extraction so malformed or truncated LLM output never crashes an endpoint.
+- **Transparent Fallback:** If Gemini is unconfigured, times out, errors, or returns an ungrounded candidate, the engine falls back to deterministic catalogue selection and tags every response with `catalogue_verified: true` and `ai_grounding: "gemini_grounded" | "catalogue_fallback"`.
+
+---
+
+## Validated Implementation vs. Business Assumptions
+
+- **Validated in Code:** Recurring scheduling, IST date handling, conflict detection, server-side pricing, Swiggy MCP sandbox adapter, atomic automation job claim migration (`024_worker_idempotency_claim.sql`), Supabase Auth + RLS + explicit grants, and strict guest/real-account isolation.
+- **Proposed Assumptions & Pilot Targets:** Weekly order frequency uplift (`1.8x -> 4.2x`), hostel batch delivery cost (`₹40 -> ₹13`), and monthly GMV sliders in the Judge Impact view are illustrative product modeling assumptions to be tested during a real campus pilot, not live Swiggy production metrics.
+
+---
+
+## Known Limitations & Environment Controls
+
+- Simulated Swiggy MCP cart staging and order tracking do not place live orders, dispatch real riders, or charge real payments.
+- On serverless deployments running `DEMO_MODE=false`, guest login (`Rachit (Guest)`) is enabled by default for judge walkthroughs and can be disabled anytime by setting `ALLOW_GUEST_LOGIN=false`.
+- See `backend/.env.example` for required environment keys (`ALLOW_GUEST_LOGIN`, `SWIGGY_MCP_ENABLED`, `SWIGGY_MCP_URL`, `SWIGGY_MCP_TOKEN`, `SWIGGY_MCP_TIMEOUT_MS`). No real secrets are committed in `.env.example`.
 
 ---
 
