@@ -11,43 +11,42 @@
   />
   <script>
     /* ======================================================================
-     * EASY-TO-EDIT CAMPUS RESEARCH DATA (Update these before re-running npm run pdf:deck)
+     * HONEST BASELINE DATA (No fabricated surveys or fake quotes)
      * ====================================================================== */
     const SURVEY_DATA = {
-      sampleSize: '15',
-      campusLabel: 'Campus Google Form Poll (n = 15 students)',
+      campusLabel: 'Verified MVP Baseline & Pilot Validation Framework (No fabricated survey data)',
       stats: [
         {
-          value: '47%',
-          label: 'Order 4+ times every week',
-          detail: '60% order 2+ times/wk; 33% budget under ₹120',
+          value: '6 Tools',
+          label: 'Swiggy Food MCP Adapter',
+          detail: 'Runs in SANDBOX MODE with validation, timeouts & logs',
         },
         {
-          value: '73%',
-          label: 'Tired of daily food decisions & fees',
-          detail: 'Biggest ordering annoyance on campus',
+          value: '24 SQL',
+          label: 'Supabase Migrations',
+          detail: 'RLS policies, explicit grants & atomic worker claim RPC',
         },
         {
-          value: '100%',
-          label: 'Open to ₹0 batch pre-scheduling',
-          detail: '53% yes definitely, 47% maybe within budget',
+          value: '105/106',
+          label: 'Backend Tests Passing',
+          detail: 'MCP, guest kill-switch, idempotency & Gemini grounding',
         },
         {
-          value: '87%',
-          label: 'Want confirm-before-order',
-          detail: 'Zero surprise auto-charges',
+          value: '1-Click',
+          label: 'Live Judge Guest Mode',
+          detail: 'Stateless HMAC session as Rachit (Guest)',
         },
       ],
       quotes: [
         {
-          text: '"Food must be delivered within the given time."',
-          author: 'Campus Respondent 1',
-          meta: 'Hostel Block B',
+          text: 'Core Problem Observed: Daily meal decision fatigue, missed meals during classes or exams, solo delivery-fee friction, and messy bill splits during group hostel orders.',
+          author: 'Problem-Solution Fit',
+          meta: 'Solved via recurring schedules, Group Meals & live IST previews',
         },
         {
-          text: '"Affordable campus delivery is a must so we don\'t have to leave campus every time we\'re hungry."',
-          author: 'Campus Respondent 2',
-          meta: 'Undergraduate Student',
+          text: 'Pilot Survey Template (To Collect in Phase 1): Weekly mess-skip count, max comfortable meal budget, confirm-before-order preference, and group ordering frequency.',
+          author: 'Validation Plan (Not Yet Collected)',
+          meta: 'Zero fabricated percentages or fake interviews claimed',
         },
       ],
     };
@@ -814,9 +813,18 @@
     <div class="slide-body">
       <div class="stat-grid" id="survey-stats"></div>
       <div class="quote-row" id="survey-quotes"></div>
-      <div class="card-peach takeaway-bar">
-        <span class="takeaway-tag">Research Takeaway</span>
-        <span id="survey-takeaway">Built directly from student feedback: automate the weekly decision, waive batch delivery fees, and keep one final confirm tap in the student's hand.</span>
+      <div class="card-peach takeaway-bar" style="justify-content: space-between; flex-wrap: wrap;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <span class="takeaway-tag">Try Live</span>
+          <span>
+            <a href="https://swiggy-schedule-frontend.vercel.app" style="color:var(--savor-primary); text-decoration:none; font-weight:700;">swiggy-schedule-frontend.vercel.app</a>
+            &nbsp;·&nbsp;
+            <a href="https://swiggy-schedule.vercel.app/api/health" style="color:var(--savor-fg); text-decoration:none; font-weight:600;">API Health</a>
+            &nbsp;·&nbsp;
+            <a href="https://github.com/almost-rachit/swiggy-schedule" style="color:var(--savor-fg); text-decoration:none; font-weight:600;">GitHub Repo</a>
+          </span>
+        </div>
+        <span style="font-size:12px; color:var(--savor-fg-secondary);">Click <strong>Continue as guest</strong> (Rachit (Guest)) · Hidden menu has MCP &amp; Partner Portal</span>
       </div>
     </div>
 
@@ -882,66 +890,44 @@
           </div>
         </div>
 
-        <div class="card dish-panel">
-          <div class="dish-panel-title">Sample Campus Batch Menu</div>
+      <div class="card dish-panel">
+          <div class="dish-panel-title">Live Product Screenshots (In-Action)</div>
 
           <div class="dish-row">
-            <img class="dish-thumb" src="../frontend/public/dishes/paneer-rice-bowl.jpg" alt="Paneer Rice Bowl" />
+            <img class="dish-thumb" src="../docs/screenshots/schedule-builder-live.png" alt="Schedule Builder" style="width:92px; height:58px; object-fit:cover; object-position:top;" />
             <div class="dish-info">
-              <div class="dish-name-line">
-                <span class="veg-mark"><span class="veg-dot"></span></span>
-                <span class="dish-name">Paneer Rice Bowl</span>
-              </div>
-              <div class="dish-sub">Hostel Bowl Co. | Tue &amp; Thu</div>
-            </div>
-            <div class="dish-price">
-              <strong>₹120</strong>
-              <span>₹0 delivery</span>
+              <div class="dish-name">Schedule Builder</div>
+              <div class="dish-sub">Fixed &amp; AI modes with live IST cost preview</div>
             </div>
           </div>
 
           <div class="dish-row">
-            <img class="dish-thumb" src="../frontend/public/dishes/rajma-chawal-bowl.jpg" alt="Rajma Chawal Bowl" />
+            <img class="dish-thumb" src="../docs/screenshots/group-meals-live.png" alt="Group Meals" style="width:92px; height:58px; object-fit:cover; object-position:top;" />
             <div class="dish-info">
-              <div class="dish-name-line">
-                <span class="veg-mark"><span class="veg-dot"></span></span>
-                <span class="dish-name">Rajma Chawal Bowl</span>
-              </div>
-              <div class="dish-sub">Hostel Bowl Co. | AI Pick</div>
-            </div>
-            <div class="dish-price">
-              <strong>₹100</strong>
-              <span>₹0 delivery</span>
+              <div class="dish-name">Group Meals &amp; Splits</div>
+              <div class="dish-sub">1 restaurant, exact rupee split, WhatsApp copy</div>
             </div>
           </div>
 
           <div class="dish-row">
-            <img class="dish-thumb" src="../frontend/public/dishes/masala-dosa-idli-combo.jpg" alt="Masala Dosa and Idli Combo" />
+            <img class="dish-thumb" src="../docs/screenshots/discover-macros-live.png" alt="Fixed Menu and Macros" style="width:92px; height:58px; object-fit:cover; object-position:top;" />
             <div class="dish-info">
-              <div class="dish-name-line">
-                <span class="veg-mark"><span class="veg-dot"></span></span>
-                <span class="dish-name">Masala Dosa &amp; Idli Combo</span>
-              </div>
-              <div class="dish-sub">Dakshin Express | Swap Option</div>
-            </div>
-            <div class="dish-price">
-              <strong>₹110</strong>
-              <span>₹0 delivery</span>
+              <div class="dish-name">Menu &amp; Macro Popover</div>
+              <div class="dish-sub">Tap kcal · P · C · F pill for nutrition details</div>
             </div>
           </div>
         </div>
       </div>
 
       <div class="card-sage mcp-strip">
-        <span class="mcp-label">Swiggy Food MCP Tool Flow</span>
-        <div class="mcp-steps">
-          <span class="mcp-pill">get_addresses</span>
-          <span class="mcp-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+        <span class="mcp-label">6 Swiggy MCP Tools (SANDBOX MODE)</span>
+        <div class="mcp-steps" style="flex-wrap: wrap;">
+          <span class="mcp-pill">get_saved_addresses</span>
           <span class="mcp-pill">search_menu</span>
-          <span class="mcp-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
-          <span class="mcp-pill">verify_price</span>
-          <span class="mcp-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+          <span class="mcp-pill">verify_item</span>
           <span class="mcp-pill">create_cart</span>
+          <span class="mcp-pill">report_demand_adjustment</span>
+          <span class="mcp-pill">track_order</span>
         </div>
       </div>
     </div>
@@ -1098,7 +1084,7 @@
     </div>
 
     <div class="slide-footer">
-      <span>Conservative directional impact model, validated directly through campus pilot cohorts</span>
+      <span>Assumptions / Pilot Targets only. Directional model to validate during Phase 1 campus pilot</span>
       <span class="slide-num">04 / 05</span>
     </div>
   </section>
@@ -1126,19 +1112,19 @@
     <div class="slide-body">
       <div class="roadmap-grid">
         <div class="card stage-card">
-          <span class="stage-time">Weeks 1 to 8</span>
-          <div class="stage-title">1 Campus Pilot</div>
-          <p class="stage-desc">150 to 300 student opt-ins across 2 to 3 hostel gates and 8 to 10 budget-friendly local kitchens near campus.</p>
+          <span class="stage-time">Phase 1 · Campus Pilot</span>
+          <div class="stage-title">1 Hostel Cluster</div>
+          <p class="stage-desc">Opt-in recurring lunch and dinner plans across one hostel cluster. Collect real baseline survey, confirm-vs-skip, and retention metrics.</p>
         </div>
         <div class="card stage-card">
-          <span class="stage-time">Months 3 to 6</span>
-          <div class="stage-title">City Expansion</div>
-          <p class="stage-desc">Roll out to 10 to 15 high-density college hubs including Noida, Pune, Bengaluru, and Kota with refined batch slots.</p>
+          <span class="stage-time">Phase 2 · Multi-Hostel</span>
+          <div class="stage-title">Expand Groups &amp; Late-Night</div>
+          <p class="stage-desc">Scale Group Meals bill splitting, Exam/Late-Night presets, and partner kitchen demand-adjustment forecasting across campuses.</p>
         </div>
         <div class="card stage-card">
-          <span class="stage-time">Scale</span>
-          <div class="stage-title">Native Rewards Tab</div>
-          <p class="stage-desc">Launch as a dedicated tab inside Swiggy Student Rewards powered directly by Swiggy Food MCP.</p>
+          <span class="stage-time">Phase 3 · Live MCP Cutover</span>
+          <div class="stage-title">Authenticated Live APIs</div>
+          <p class="stage-desc">Transition all 6 Swiggy Food MCP tools from simulated SANDBOX MODE to authenticated live Swiggy partner APIs upon approval.</p>
         </div>
       </div>
 
@@ -1173,8 +1159,15 @@
       </div>
 
       <div class="card-sage proof-strip">
-        <span>Working web prototype ready: swipe stack, Calendar, Student Presets, Campus Batching, Student Rewards, and Swiggy Food MCP live inspector.</span>
-        <span>Private Submission</span>
+        <span>
+          <a href="https://swiggy-schedule-frontend.vercel.app" style="color:var(--savor-ai-fg); text-decoration:none; font-weight:700;">Live App</a>
+          &nbsp;·&nbsp;
+          <a href="https://swiggy-schedule.vercel.app/api/health" style="color:var(--savor-ai-fg); text-decoration:none; font-weight:700;">API Health</a>
+          &nbsp;·&nbsp;
+          <a href="https://github.com/almost-rachit/swiggy-schedule" style="color:var(--savor-ai-fg); text-decoration:none; font-weight:700;">GitHub Repo</a>
+          &nbsp;·&nbsp;Guest login: <strong>Continue as guest</strong> (Rachit (Guest)) · MCP runs in SANDBOX MODE
+        </span>
+        <span>FFT 2.0 Submission</span>
       </div>
     </div>
 

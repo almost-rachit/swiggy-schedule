@@ -2,7 +2,7 @@
 
 Stop the daily "what should we eat today?" loop. **Swiggy Schedule** lets you set recurring meals once, coordinate group orders with exact rupee splits, and let grounded AI pick dishes that actually fit your budget and taste.
 
-**[Live App](https://swiggy-schedule-frontend.vercel.app)** · **[Backend Health](https://swiggy-schedule.vercel.app/api/health)**
+**[Live App](https://swiggy-schedule-frontend.vercel.app)** · **[Backend Health](https://swiggy-schedule.vercel.app/api/health)** · **[GitHub Repo](https://github.com/almost-rachit/swiggy-schedule)** · **[Business Case PDF](submission/FFT2_Business_Case.pdf)**
 
 > **Quickest way to try it:** Click **Continue as guest** on the login page to jump straight in as `Rachit (Guest)` (no signup needed), or create your own account with email and password. `Partner Portal` and `Swiggy Impact & MCP` live inside the `Hidden` dropdown at the bottom of the sidebar.
 
