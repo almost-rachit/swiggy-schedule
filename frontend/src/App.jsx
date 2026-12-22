@@ -23,6 +23,16 @@ const OrderHistoryPage = lazy(() => import('./pages/OrderHistoryPage.jsx'));
 const NotificationPreferencesPage = lazy(() =>
   import('./pages/NotificationPreferencesPage.jsx')
 );
+const CalendarPage = lazy(() => import('./pages/CalendarPage.jsx'));
+const SchedulesPage = lazy(() => import('./pages/SchedulesPage.jsx'));
+const UnderTheHoodPage = lazy(() => import('./pages/UnderTheHoodPage.jsx'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
+const BudgetPage = lazy(() => import('./pages/BudgetPage.jsx'));
+const GroupMealsPage = lazy(() => import('./pages/GroupMealsPage.jsx'));
+const ExamWeekModePage = lazy(() => import('./pages/ExamWeekModePage.jsx'));
+const CampusDiscoverPage = lazy(() => import('./pages/CampusDiscoverPage.jsx'));
+const CampusRewardsPage = lazy(() => import('./pages/CampusRewardsPage.jsx'));
+const PartnerDashboardPage = lazy(() => import('./pages/PartnerDashboardPage.jsx'));
 
 function RouteFallback() {
   return (
@@ -185,6 +195,86 @@ export default function App() {
               element={
                 <ProtectedPage>
                   <NotificationPreferencesPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/schedules"
+              element={
+                <ProtectedPage>
+                  <SchedulesPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/calendar"
+              element={
+                <ProtectedPage>
+                  <CalendarPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/under-the-hood"
+              element={
+                <ProtectedPage>
+                  <UnderTheHoodPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedPage>
+                  <ProfilePage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/budget"
+              element={
+                <ProtectedPage>
+                  <BudgetPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/groups"
+              element={
+                <ProtectedPage>
+                  <GroupMealsPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/exam-mode"
+              element={
+                <ProtectedPage>
+                  <ExamWeekModePage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/discover"
+              element={
+                <ProtectedPage>
+                  <CampusDiscoverPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/rewards"
+              element={
+                <ProtectedPage>
+                  <CampusRewardsPage />
+                </ProtectedPage>
+              }
+            />
+            <Route
+              path="/partner"
+              element={
+                <ProtectedPage>
+                  <PartnerDashboardPage />
                 </ProtectedPage>
               }
             />

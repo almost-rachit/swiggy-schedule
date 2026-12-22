@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   approveAlternative,
+  confirmAllOccurrences,
   confirmOccurrence,
   listConfirmationsForUser,
   regenerateAiOccurrence,
@@ -17,6 +18,19 @@ router.get('/', async (req, res, next) => {
   try {
     const confirmations = await listConfirmationsForUser(req.user.id);
     res.json({ confirmations });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/confirm-all', async (req, res, next) => {
+  try {
+    const rawIds = req.body?.occurrenceIds;
+    const occurrenceIds = Array.isArray(rawIds)
+      ? rawIds.filter((id) => typeof id === 'string' && id.trim()).map((id) => id.trim())
+      : null;
+    const result = await confirmAllOccurrences(req.user.id, { occurrenceIds });
+    res.json(result);
   } catch (err) {
     next(err);
   }

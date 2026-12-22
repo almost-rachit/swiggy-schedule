@@ -3,12 +3,15 @@ import { Link, NavLink } from 'react-router-dom';
 import {
   BellRing,
   CalendarDays,
-  ChevronRight,
+  Compass,
+  Cpu,
+  Gift,
   History,
   Home,
-  Sparkles,
+  Moon,
+  Store,
+  Users,
 } from 'lucide-react';
-import ProfileFooter from './ProfileFooter.jsx';
 import BiteableIcon from '../ui/BiteableIcon.jsx';
 
 export default function Sidebar({
@@ -16,21 +19,25 @@ export default function Sidebar({
   pendingConfirmationsCount = 0,
   tabBiteStates = {},
   onTabBite,
-  onHelpClick,
 }) {
   const primaryLinks = [
     { tabKey: 'overview', to: '/', label: 'Overview', icon: Home, end: true },
     {
       tabKey: 'schedule',
-      to: '/create-schedule',
+      to: '/schedules',
       label: 'My schedule',
       icon: CalendarDays,
       badge: activeSchedulesCount > 0 ? activeSchedulesCount : null,
     },
+    { tabKey: 'calendar', to: '/calendar', label: 'Calendar', icon: CalendarDays },
+    { tabKey: 'groups', to: '/groups', label: 'Group meals', icon: Users },
+    { tabKey: 'exam', to: '/exam-mode', label: 'Exam & late-night', icon: Moon },
     { tabKey: 'food', to: '/ai-config', label: 'Food preferences', veggie: 'carrot' },
   ];
 
   const secondaryLinks = [
+    { tabKey: 'discover', to: '/discover', label: 'Campus discover', icon: Compass },
+    { tabKey: 'rewards', to: '/rewards', label: 'Campus rewards', icon: Gift },
     { tabKey: 'fixed', to: '/fixed-food', label: 'Fixed menu', veggie: 'pepper' },
     {
       tabKey: 'confirmations',
@@ -79,7 +86,7 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="sticky top-0 hidden h-screen min-h-screen flex-col border-r border-savor-border bg-savor-surface/92 px-5 pb-5 pt-7 backdrop-blur-sm min-[761px]:flex">
+    <aside className="sticky top-0 hidden h-screen min-h-screen flex-col border-r border-savor-border bg-savor-surface/92 px-5 pb-5 pt-7 backdrop-blur-sm md:flex">
       {/* Brand (Biteable Main Logo) */}
       <Link
         to="/"
@@ -114,29 +121,34 @@ export default function Sidebar({
         {secondaryLinks.map(renderLink)}
       </nav>
 
-      {/* Bottom Help Card & Profile */}
-      <div className="mt-auto pt-4">
-        <div className="mb-4 rounded-savor border border-savor-border bg-savor-subtle px-3.5 py-3.5 transition-colors">
-          <div className="mb-2.5 grid h-8 w-8 place-items-center rounded-savor-sm bg-savor-activeBg text-savor-activeFg">
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <strong className="block text-xs font-bold text-savor-fg">
-            Meals, on your terms.
-          </strong>
-          <p className="mb-2.5 mt-1 text-xs leading-relaxed text-savor-secondary">
-            Set it up once. Stay in control every day.
-          </p>
-          <button
-            type="button"
-            onClick={onHelpClick}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-savor-activeFg hover:underline"
-          >
-            How it works
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        <ProfileFooter />
+      {/* Quiet bottom-of-sidebar partner & system links */}
+      <div className="mt-auto space-y-1 border-t border-savor-border pt-3">
+        <NavLink
+          to="/partner"
+          className={({ isActive }) =>
+            `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+              isActive
+                ? 'bg-savor-activeBg text-savor-activeFg'
+                : 'text-savor-muted hover:bg-savor-subtle hover:text-savor-fg'
+            }`
+          }
+        >
+          <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Partner Portal</span>
+        </NavLink>
+        <NavLink
+          to="/under-the-hood"
+          className={({ isActive }) =>
+            `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+              isActive
+                ? 'bg-savor-activeBg text-savor-activeFg'
+                : 'text-savor-muted hover:bg-savor-subtle hover:text-savor-fg'
+            }`
+          }
+        >
+          <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Under the Hood</span>
+        </NavLink>
       </div>
     </aside>
   );

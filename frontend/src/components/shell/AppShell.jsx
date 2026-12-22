@@ -1,29 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
-import {
-  BellRing,
-  CalendarPlus,
-  History,
-  Home,
-} from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useMealPlanner } from '../../context/MealPlannerContext.jsx';
 import { DEMO_DELIVERY_LOCATIONS } from '../../utils/constants.js';
 import Sidebar from './Sidebar.jsx';
 import TopBar from './TopBar.jsx';
 import AppFooter from './AppFooter.jsx';
+import MobileBottomNav from './MobileBottomNav.jsx';
+import MobileSubNav from './MobileSubNav.jsx';
 import DashboardRightRail from '../DashboardRightRail.jsx';
-import BiteableIcon from '../ui/BiteableIcon.jsx';
 import Button from '../ui/Button.jsx';
 import Modal, { ModalCloseButton } from '../ui/Modal.jsx';
-
-const MOBILE_NAV_ITEMS = [
-  { tabKey: 'overview', to: '/', label: 'Home', icon: Home, end: true },
-  { tabKey: 'schedule', to: '/create-schedule', label: 'Schedule', icon: CalendarPlus },
-  { tabKey: 'fixed', to: '/fixed-food', label: 'Menu', veggie: 'pepper' },
-  { tabKey: 'food', to: '/ai-config', label: 'Prefs', veggie: 'carrot' },
-  { tabKey: 'confirmations', to: '/confirmations', label: 'Confirm', icon: BellRing },
-  { tabKey: 'history', to: '/history', label: 'History', icon: History },
-];
 
 const DELIVERY_STORAGE_KEY = 'swiggy_demo_delivery_address';
 
@@ -64,9 +50,6 @@ export default function AppShell({ children, rightRail = null }) {
   const [tabBiteStates, setTabBiteStates] = useState({});
   const stageRef = useRef({});
   const timersRef = useRef({});
-  const scrollRetryTimerRef = useRef(null);
-  const pulseTimerRef = useRef(null);
-  const navScrollTimerRef = useRef(null);
   const burstSeqRef = useRef(1);
   const [deliveryAddress, setDeliveryAddress] = useState(() => {
     try {
@@ -82,9 +65,6 @@ export default function AppShell({ children, rightRail = null }) {
       Object.values(timersMap).forEach((list) => {
         if (Array.isArray(list)) list.forEach((id) => window.clearTimeout(id));
       });
-      if (scrollRetryTimerRef.current) window.clearTimeout(scrollRetryTimerRef.current);
-      if (pulseTimerRef.current) window.clearTimeout(pulseTimerRef.current);
-      if (navScrollTimerRef.current) window.clearTimeout(navScrollTimerRef.current);
     };
   }, []);
 
@@ -151,64 +131,18 @@ export default function AppShell({ children, rightRail = null }) {
     [clearTabTimers]
   );
 
-  const scrollAndHighlightCalendar = useCallback(() => {
-    if (scrollRetryTimerRef.current) {
-      window.clearTimeout(scrollRetryTimerRef.current);
-      scrollRetryTimerRef.current = null;
-    }
-    if (pulseTimerRef.current) {
-      window.clearTimeout(pulseTimerRef.current);
-      pulseTimerRef.current = null;
-    }
-
-    let attempts = 0;
-    const tryScroll = () => {
-      const el = document.getElementById('meal-calendar');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        el.focus({ preventScroll: true });
-        el.classList.remove('savor-calendar-pulse');
-        // Force reflow so repeat clicks re-trigger pulse cleanly
-        void el.offsetWidth;
-        el.classList.add('savor-calendar-pulse');
-        pulseTimerRef.current = window.setTimeout(() => {
-          el.classList.remove('savor-calendar-pulse');
-          pulseTimerRef.current = null;
-        }, 1150);
-        return;
-      }
-      if (attempts < 12) {
-        attempts += 1;
-        scrollRetryTimerRef.current = window.setTimeout(tryScroll, 80);
-      }
-    };
-    tryScroll();
-  }, []);
-
   const handleJumpToCalendar = useCallback(() => {
-    if (navScrollTimerRef.current) {
-      window.clearTimeout(navScrollTimerRef.current);
-      navScrollTimerRef.current = null;
-    }
-    if (location.pathname === '/') {
-      scrollAndHighlightCalendar();
-    } else {
-      navigate('/#meal-calendar');
-      navScrollTimerRef.current = window.setTimeout(() => {
-        navScrollTimerRef.current = null;
-        scrollAndHighlightCalendar();
-      }, 120);
-    }
-  }, [location.pathname, navigate, scrollAndHighlightCalendar]);
+    navigate('/calendar');
+  }, [navigate]);
 
-  // Honor /#meal-calendar hash when arriving from another route
-  useEffect(() => {
-    if (location.pathname === '/' && location.hash === '#meal-calendar') {
-      scrollAndHighlightCalendar();
-    }
-  }, [location.pathname, location.hash, scrollAndHighlightCalendar]);
-
-  const hideRightRail = location.pathname.startsWith('/create-schedule');
+  // Keep right rail hidden on focused single-canvas pages
+  const hideRightRail =
+    location.pathname === '/' ||
+    location.pathname.startsWith('/calendar') ||
+    location.pathname.startsWith('/schedules') ||
+    location.pathname.startsWith('/create-schedule') ||
+    location.pathname.startsWith('/history') ||
+    location.pathname.startsWith('/under-the-hood');
   const activeSchedulesCount = schedules.filter((s) => s.active).length;
   const pendingConfirmationsCount = confirmations.filter(
     (c) => c.status === 'pending_confirmation' || c.status === 'unavailable'
@@ -242,13 +176,7 @@ export default function AppShell({ children, rightRail = null }) {
         Skip to main content
       </a>
 
-      <div
-        className={`relative z-[1] mx-auto min-h-screen max-w-[1680px] ${
-          hideRightRail
-            ? 'min-[761px]:grid min-[761px]:grid-cols-[215px_1fr] min-[1191px]:grid-cols-[240px_1fr]'
-            : 'min-[761px]:grid min-[761px]:grid-cols-[215px_1fr] min-[1191px]:grid-cols-[240px_minmax(560px,1fr)_300px]'
-        }`}
-      >
+      <div className="relative z-[1] mx-auto min-h-screen max-w-[1680px] md:grid md:grid-cols-[215px_1fr] min-[1191px]:grid-cols-[240px_1fr]">
         <Sidebar
           activeSchedulesCount={activeSchedulesCount}
           pendingConfirmationsCount={pendingConfirmationsCount}
@@ -257,7 +185,7 @@ export default function AppShell({ children, rightRail = null }) {
           onHelpClick={() => setHowItWorksOpen(true)}
         />
 
-        <div className="flex min-h-screen min-w-0 flex-col">
+        <div className="flex min-h-screen min-w-0 flex-col pb-24 md:pb-0">
           <TopBar
             pendingConfirmationsCount={pendingConfirmationsCount}
             deliveryAddress={deliveryAddress}
@@ -267,68 +195,39 @@ export default function AppShell({ children, rightRail = null }) {
             onLogoBite={() => handleTabBite('logo')}
           />
 
-          <div id="main-content" tabIndex={-1} className="flex-1 outline-none">
-            <div key={location.pathname} className="savor-route-enter">
-              {children}
+          <MobileSubNav />
+
+          <div
+            className={`flex-1 ${
+              hideRightRail
+                ? ''
+                : 'min-[1191px]:grid min-[1191px]:grid-cols-[minmax(560px,1fr)_300px]'
+            }`}
+          >
+            <div id="main-content" tabIndex={-1} className="min-w-0 outline-none">
+              <div key={location.pathname} className="savor-route-enter">
+                {children}
+              </div>
             </div>
+
+            {/* 300px Right Rail (Desktop >1190px; hidden on Schedule Builder & Under the Hood) */}
+            {!hideRightRail && (
+              <aside
+                aria-label="Weekly overview rail"
+                className="hidden border-l border-savor-border bg-savor-surface/90 px-5 py-7 backdrop-blur-sm min-[1191px]:block"
+              >
+                {rightRail || <DashboardRightRail />}
+              </aside>
+            )}
           </div>
 
-          {/* Scroll-to-see footer at very bottom of content flow */}
+          {/* Full-width scroll-to-see footer spanning past both main and right rail */}
           <AppFooter onJumpToCalendar={handleJumpToCalendar} />
         </div>
-
-        {/* 300px Right Rail (Desktop >1190px; hidden on Schedule Builder) */}
-        {!hideRightRail && (
-          <aside
-            aria-label="Weekly overview rail"
-            className="hidden border-l border-savor-border bg-savor-surface/90 px-5 py-7 backdrop-blur-sm min-[1191px]:block"
-          >
-            {rightRail || <DashboardRightRail />}
-          </aside>
-        )}
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <nav
-        aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 overflow-x-clip border-t border-savor-border bg-savor-surface/95 backdrop-blur-md min-[761px]:hidden"
-      >
-        <div className="grid grid-cols-6">
-          {MOBILE_NAV_ITEMS.map((item) => {
-            const bState = tabBiteStates[item.tabKey];
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                onClick={() => handleTabBite(item.tabKey)}
-                className={({ isActive }) =>
-                  `relative flex min-h-[56px] min-w-[44px] flex-col items-center justify-center gap-0.5 py-2 text-xs font-semibold transition-colors active:scale-[0.96] ${
-                    isActive ? 'text-savor-activeFg' : 'text-savor-muted hover:text-savor-fg'
-                  }`
-                }
-              >
-                <div className="relative flex h-5 w-5 items-center justify-center">
-                  <BiteableIcon
-                    tabKey={item.tabKey}
-                    icon={item.icon || null}
-                    veggie={item.veggie || null}
-                    stage={bState?.stage || 0}
-                    regrowing={Boolean(bState?.regrowing)}
-                    burstKey={bState?.burstKey || 0}
-                  />
-                  {item.to === '/confirmations' && pendingConfirmationsCount > 0 && (
-                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-savor-primary px-1 text-xs font-bold leading-none tabular-nums text-savor-inverse">
-                      {pendingConfirmationsCount}
-                    </span>
-                  )}
-                </div>
-                <span className="truncate">{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Fixed 4-Tab Mobile Bottom Navigation (< 768px) */}
+      <MobileBottomNav pendingConfirmationsCount={pendingConfirmationsCount} />
 
       {/* How It Works Modal */}
       <Modal
@@ -339,7 +238,7 @@ export default function AppShell({ children, rightRail = null }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-xs font-semibold uppercase tracking-wider text-savor-activeFg">
-              Swiggy Autopilot
+              Swiggy Schedule
             </div>
             <h2
               id="how-it-works-title"
@@ -368,7 +267,7 @@ export default function AppShell({ children, rightRail = null }) {
           </li>
           <li className="rounded-savor-sm border border-savor-border bg-savor-subtle p-3.5">
             <strong className="block font-semibold text-savor-fg">
-              3. Confirm or skip — never auto-purchased
+              3. Confirm or skip, never auto-purchased
             </strong>
             No meal is ever ordered without your okay. You can swap or skip any day in one tap.
           </li>

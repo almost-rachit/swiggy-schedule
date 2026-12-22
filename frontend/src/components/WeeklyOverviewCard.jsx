@@ -112,6 +112,13 @@ export default function WeeklyOverviewCard({ compact = false, className = '' }) 
             <div className="text-xs font-semibold text-savor-muted">Est. Weekly</div>
           </div>
         </div>
+
+        {overview.studentRewardsSavedThisWeek > 0 && (
+          <div className="mt-3 flex items-center justify-between gap-2 rounded-savor-sm border border-savor-successBorder bg-savor-successBg px-3 py-1.5 text-xs font-semibold text-savor-successFg tabular-nums">
+            <span>Student Rewards · Campus Batch</span>
+            <span>Saved ₹{overview.studentRewardsSavedThisWeek} delivery</span>
+          </div>
+        )}
       </div>
     </section>
   );

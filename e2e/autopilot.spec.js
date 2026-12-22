@@ -107,18 +107,12 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     await expect(skipLink).toBeFocused();
     await expect(skipLink).toHaveAttribute('href', '#main-content');
 
-    // Core Dashboard hierarchy + zero Auto tick logs + zero broken/hidden dish photos
+    // Focused Dashboard hierarchy + visible dish photos + summary strip
     await expect(
       page.getByRole('heading', { name: /Good morning|Good afternoon|Good evening|Hey there|Your Meals/i })
     ).toBeVisible();
-    const autopilotRegion = page.getByRole('region', { name: /Autopilot status/i });
-    await expect(autopilotRegion).toBeVisible();
-    const detailsBtn = autopilotRegion.getByRole('button', { name: /Details/i });
-    await expect(detailsBtn).toHaveAttribute('aria-expanded', 'false');
-    await detailsBtn.click();
-    await expect(autopilotRegion).not.toContainText(/Auto tick/i);
-    await expect(autopilotRegion).not.toContainText(/Prepared \d+/i);
-    await detailsBtn.click();
+    await expect(page.getByText(/Remaining Budget|Weekly Spending/i)).toBeVisible();
+    await expect(page.getByText(/Meals Lined Up/i)).toBeVisible();
 
     await expect
       .poll(async () =>
@@ -151,8 +145,17 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     );
     expect(mobileOverflow, 'Mobile (375px) should have 0 horizontal overflow').toBe(true);
 
-    // Restore desktop viewport
+    // Restore desktop viewport & verify Autopilot bar lives on /schedules with zero Auto tick logs
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/schedules');
+    const autopilotRegion = page.getByRole('region', { name: /Autopilot status/i });
+    await expect(autopilotRegion).toBeVisible();
+    const detailsBtn = autopilotRegion.getByRole('button', { name: /Details/i });
+    await expect(detailsBtn).toHaveAttribute('aria-expanded', 'false');
+    await detailsBtn.click();
+    await expect(autopilotRegion).not.toContainText(/Auto tick/i);
+    await expect(autopilotRegion).not.toContainText(/Prepared \d+/i);
+    await detailsBtn.click();
 
     guard.assertClean();
   });
@@ -184,26 +187,23 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     const timeInput = page.locator('input[type="time"]').first();
     await timeInput.fill('20:00');
 
-    // Save schedule
+    // Save schedule & verify on /schedules
     await page.getByRole('button', { name: /Save Schedule/i }).click();
     await expect(page).toHaveURL(/\/$/);
-
-    // Confirm schedule appears on Dashboard
+    await page.goto('/schedules');
     await expect(page.getByText(title).first()).toBeVisible();
 
-    // Pause then Resume
-    const scheduleCard = page
-      .locator('article, div')
-      .filter({ has: page.getByRole('button', { name: `Delete ${title}` }) })
-      .last();
+    // Pause then Resume via header toggle switch
+    const pauseSwitch = page.getByRole('switch', { name: `Pause ${title}` });
+    await pauseSwitch.click();
+    const resumeSwitch = page.getByRole('switch', { name: `Resume ${title}` });
+    await expect(resumeSwitch).toBeVisible();
+    await resumeSwitch.click();
+    await expect(page.getByRole('switch', { name: `Pause ${title}` })).toBeVisible();
 
-    await scheduleCard.getByRole('button', { name: 'Pause' }).click();
-    await expect(scheduleCard.getByRole('button', { name: 'Resume' })).toBeVisible();
-    await scheduleCard.getByRole('button', { name: 'Resume' }).click();
-    await expect(scheduleCard.getByRole('button', { name: 'Pause' })).toBeVisible();
-
-    // Open Delete confirmation modal and dismiss with Escape
-    await page.getByRole('button', { name: `Delete ${title}` }).click();
+    // Open overflow menu -> Delete confirmation modal and dismiss with Escape
+    await page.getByRole('button', { name: `More actions for ${title}` }).click();
+    await page.getByRole('menuitem', { name: /^Delete$/i }).click();
     const deleteDialog = page.getByRole('dialog');
     await expect(deleteDialog).toBeVisible();
     await expect(deleteDialog).toContainText(title);
@@ -212,11 +212,12 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     await expect(page.getByText(title).first()).toBeVisible();
 
     // Re-open and confirm delete
-    await page.getByRole('button', { name: `Delete ${title}` }).click();
+    await page.getByRole('button', { name: `More actions for ${title}` }).click();
+    await page.getByRole('menuitem', { name: /^Delete$/i }).click();
     await expect(deleteDialog).toBeVisible();
     await deleteDialog.getByRole('button', { name: /Delete Schedule/i }).click();
     await expect(deleteDialog).toBeHidden();
-    await expect(page.getByRole('button', { name: `Delete ${title}` })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: `More actions for ${title}` })).toHaveCount(0);
 
     guard.assertClean();
   });
@@ -303,8 +304,8 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     );
     await expect(page.getByLabel(/Enable quiet hours/i)).toBeChecked({ checked: !wasQuiet });
 
-    // Trigger autopilot refresh from Dashboard to ensure Bell has live notifications
-    await page.goto('/');
+    // Trigger autopilot refresh from /schedules to ensure Bell has live notifications
+    await page.goto('/schedules');
     const autopilotRefreshBtn = page
       .getByRole('region', { name: /Autopilot status/i })
       .getByRole('button', { name: /^Refresh$/i });
@@ -363,5 +364,352 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     const errBody = await protectedRes.json();
     expect(errBody.code || errBody.error?.code).toBe('UNAUTHORIZED');
     expect(errBody.requestId).toBeTruthy();
+
+    const protectedMcpRes = await request.get(`${BACKEND_URL}/api/mcp/status`);
+    expect(protectedMcpRes.status()).toBe(401);
+  });
+
+  test('6. 1-tap college preset, Campus Batch ₹0 delivery, and Swiggy MCP live drawer', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Navigate to Create Schedule and trigger a 1-tap college preset
+    await page.goto('/create-schedule');
+    await page.getByRole('button', { name: 'Late-Night Study' }).click();
+    const batchSwitch = page.getByRole('switch', { name: /Campus Batch Delivery/i });
+    await expect(batchSwitch).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText(/Campus Batch · ₹0/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /Save Schedule/i }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goto('/schedules');
+    await expect(page.getByText(/Late-Night Study Fuel/i).first()).toBeVisible();
+
+    // 2. Navigate to discreet bottom-of-sidebar "Under the Hood" page & verify MCP activity
+    const underTheHoodLink = page.getByRole('link', { name: /Under the Hood/i }).first();
+    await underTheHoodLink.click();
+    await expect(page).toHaveURL(/\/under-the-hood$/);
+    await expect(page.getByRole('heading', { name: /Under the Hood/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Swiggy Food MCP/i })).toBeVisible();
+    await expect(page.getByText('search_menu').first()).toBeVisible();
+    await expect(page.getByText(/Safety & Checkout Mode/i)).toBeVisible();
+
+    await page.goto('/schedules');
+    await expect(page.getByText(/Late-Night Study Fuel/i).first()).toBeVisible();
+
+    // 3. Clean up created preset schedule via overflow menu so repeated E2E runs stay deterministic
+    await page.getByRole('button', { name: 'More actions for Late-Night Study Fuel' }).click();
+    await page.getByRole('menuitem', { name: /^Delete$/i }).click();
+    const deleteDialog = page.getByRole('dialog');
+    await expect(deleteDialog).toBeVisible();
+    await deleteDialog.getByRole('button', { name: /Delete Schedule/i }).click();
+    await expect(deleteDialog).toBeHidden();
+
+    guard.assertClean();
+  });
+
+  test('7. Smart taste controls, live Picked for You cards, and unavailable dish Try instead fallback', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Open Food Preferences (/ai-config) and test live taste controls + Picked for You
+    await page.goto('/ai-config');
+    await expect(page.getByRole('heading', { name: /Picked for You/i })).toBeVisible();
+
+    const highProteinBtn = page.getByRole('button', { name: /High Protein/i });
+    await highProteinBtn.click();
+    await expect(highProteinBtn).toHaveAttribute('aria-pressed', 'true');
+
+    const spicyBtn = page.getByRole('button', { name: /Spicy.*Bold/i });
+    await spicyBtn.click();
+    await expect(spicyBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Save preferences, reload, and verify persistence
+    await page.getByRole('button', { name: /Save Preferences/i }).click();
+    await page.waitForTimeout(400);
+    await page.reload();
+    await expect(page.getByRole('button', { name: /High Protein/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await expect(page.getByRole('button', { name: /Spicy.*Bold/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    // Restore Balanced + Medium default
+    await page.getByRole('button', { name: /Balanced Everyday fuel/i }).click();
+    await page.getByRole('button', { name: /Medium.*Balanced/i }).click();
+    await page.getByRole('button', { name: /Save Preferences/i }).click();
+    await page.waitForTimeout(300);
+
+    // 2. Open Menu (/fixed-food) -> verify Picked for you chip + Currently unavailable Try instead tray
+    await page.goto('/fixed-food');
+    await expect(page.getByText(/Palak Paneer Combo/i)).toBeVisible();
+    await expect(page.getByText(/Currently unavailable/i).first()).toBeVisible();
+    await expect(page.getByText(/Try instead/i).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Pick this/i }).first()).toBeVisible();
+
+    await page.getByRole('button', { name: /Picked for you/i }).click();
+    await expect(page.getByRole('button', { name: /Picked for you/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
+    guard.assertClean();
+  });
+
+  test('8. Frictionless confirmation: deadline pill, Auto-confirm toggle persistence, and 1-tap Confirm all', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Verify Home Dashboard shows prominent Confirm by deadline pill & compact Confirm all shortcut
+    await expect(page.getByText(/Confirm by /i).first()).toBeVisible();
+
+    // 2. Toggle Auto-confirm on /schedules and verify it persists across reload
+    await page.goto('/schedules');
+    const firstAutoSwitch = page.getByRole('switch', { name: /Auto-confirm for /i }).first();
+    await expect(firstAutoSwitch).toBeVisible();
+    await expect(firstAutoSwitch).toHaveAttribute('aria-checked', 'false');
+    await firstAutoSwitch.click();
+    await expect(firstAutoSwitch).toHaveAttribute('aria-checked', 'true');
+    await page.reload();
+    await expect(page.getByRole('switch', { name: /Auto-confirm for /i }).first()).toHaveAttribute(
+      'aria-checked',
+      'true'
+    );
+    // Toggle back off cleanly
+    await page.getByRole('switch', { name: /Auto-confirm for /i }).first().click();
+    await expect(page.getByRole('switch', { name: /Auto-confirm for /i }).first()).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+
+    // 3. One-tap Confirm all on /confirmations moves queued meals to Coming up & /history
+    await page.goto('/confirmations');
+    const confirmAllBtn = page.getByRole('button', { name: /Confirm all \(\d+\)/i });
+    await expect(confirmAllBtn).toBeVisible();
+    await confirmAllBtn.click();
+    await expect(page.getByText(/All caught up/i)).toBeVisible();
+
+    await page.getByRole('tab', { name: /Coming up/i }).click();
+    await expect(page.getByText(/Confirmed/i).first()).toBeVisible();
+
+    guard.assertClean();
+  });
+
+  test('9. Calendar Day & Week views, combinable meal/status filters, and direct Reschedule persistence', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    await page.goto('/calendar');
+    await expect(page.getByRole('heading', { name: /^Calendar$/i })).toBeVisible();
+
+    // 1. Toggle cleanly between Week and Day views
+    const dayTab = page.getByRole('tab', { name: /^Day$/i });
+    const weekTab = page.getByRole('tab', { name: /^Week$/i });
+    await expect(weekTab).toHaveAttribute('aria-selected', 'true');
+    await dayTab.click();
+    await expect(dayTab).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText(/^Lunch$/i).first()).toBeVisible();
+    await weekTab.click();
+    await expect(weekTab).toHaveAttribute('aria-selected', 'true');
+
+    // 2. Test combinable filters + Reset
+    await page.getByRole('button', { name: /^Lunch$/i }).click();
+    await expect(page.getByRole('button', { name: /^Lunch$/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await page.getByRole('button', { name: /^Skipped$/i }).click();
+    await expect(page.getByRole('button', { name: /^Reset$/i })).toBeVisible();
+    await page.getByRole('button', { name: /^Show all meals$/i }).click();
+
+    // 3. Direct in-calendar Reschedule moves meal & persists after reload
+    const rescheduleBtn = page.getByRole('button', { name: /^Reschedule$/i }).first();
+    await expect(rescheduleBtn).toBeVisible();
+    await rescheduleBtn.click();
+
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await expect(modal.getByRole('heading', { name: /Reschedule meal/i })).toBeVisible();
+
+    // Move to a safe afternoon lunch time (14:30) on the same date to avoid conflicts
+    await modal.getByLabel(/Custom delivery time/i).fill('14:30');
+    await modal.getByRole('button', { name: /Save new time/i }).click();
+    await expect(modal).toBeHidden();
+
+    await expect(page.getByText(/Moved/i).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/2:30 PM/i).first()).toBeVisible();
+
+    guard.assertClean();
+  });
+
+  test('10. Mobile (375x812): 4-tab bottom nav, Profile page, Notification bottom sheet & zero overflow', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Verify exact 4-tab bottom nav
+    const bottomNav = page.getByRole('navigation', { name: /Mobile navigation/i });
+    await expect(bottomNav).toBeVisible();
+    for (const label of ['Home', 'Schedule', 'Orders', 'Profile']) {
+      await expect(bottomNav.getByRole('link', { name: new RegExp(`^${label}`) })).toBeVisible();
+    }
+
+    // 2. Navigate across core routes & assert 0 horizontal overflow on every route
+    for (const route of ['/', '/schedules', '/calendar', '/confirmations', '/history', '/profile', '/welcome']) {
+      await page.goto(route);
+      const overflowOk = await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth
+      );
+      expect(overflowOk, `Mobile route ${route} should have 0 horizontal overflow`).toBe(true);
+    }
+
+    // 3. Verify Profile page Dark Mode toggle & settings links
+    await page.goto('/profile');
+    await expect(page.getByRole('heading', { name: /^Profile$/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Demo Student/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Food Preferences/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Notification Settings/i })).toBeVisible();
+
+    // 4. Open Bell notification bottom sheet on mobile & close cleanly
+    const bellBtn = page.getByRole('button', { name: /^Notifications/i }).first();
+    await bellBtn.click();
+    const sheet = page.getByRole('dialog', { name: /Notification center/i });
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+
+    guard.assertClean();
+  });
+
+  test('11. Intelligent Budget Management: period switch, ₹3,000 split persistence, over-budget alert & Home strip', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Verify upgraded Remaining Budget strip on Home (/)
+    await expect(page.getByText(/Remaining Budget/i)).toBeVisible();
+    await expect(page.getByRole('link', { name: /Adjust budget/i })).toBeVisible();
+    await page.getByRole('link', { name: /Adjust budget/i }).click();
+    await expect(page).toHaveURL(/\/budget$/);
+    await expect(page.getByRole('heading', { name: /^Food Budget$/i })).toBeVisible();
+
+    // 2. Verify 4-slot distribution & switch Daily/Weekly/Monthly
+    for (const slot of ['Breakfast', 'Lunch', 'Snacks', 'Dinner']) {
+      await expect(page.getByText(slot, { exact: true }).first()).toBeVisible();
+    }
+    await expect(page.getByRole('heading', { name: /Fits Your Remaining Budget/i })).toBeVisible();
+
+    // 3. Lower budget to ₹200 weekly to trigger over-budget warning & persist across reload
+    await page.getByRole('tab', { name: /^weekly$/i }).click();
+    await page.getByLabel(/Budget limit in rupees/i).fill('200');
+    await page.getByRole('button', { name: /Save budget/i }).click();
+    await expect(page.getByText(/over plan/i).first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('tab', { name: /^weekly$/i })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByLabel(/Budget limit in rupees/i)).toHaveValue('200');
+
+    // 4. Restore ₹3,000 monthly default
+    await page.getByRole('tab', { name: /^monthly$/i }).click();
+    await page.getByLabel(/Budget limit in rupees/i).fill('3000');
+    await page.getByRole('button', { name: /Smart auto-split/i }).click();
+    await page.getByRole('button', { name: /Save budget/i }).click();
+    await expect(page.getByText(/of ₹3,000/i)).toBeVisible();
+
+    guard.assertClean();
+  });
+
+  test('12. Group Meals: Room 304 split, customize roommate dish, confirm & mobile 375px check', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Navigate to /groups via sidebar link
+    await page.getByRole('link', { name: /Group meals/i }).click();
+    await expect(page).toHaveURL(/\/groups$/);
+    await expect(page.getByRole('heading', { name: /^Group Meals$/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Room 304/i })).toBeVisible();
+    await expect(page.getByText(/Hostel Bowl Co\./i).first()).toBeVisible();
+    await expect(page.getByText(/Bill split/i)).toBeVisible();
+
+    // Verify all dish photos loaded cleanly
+    const imgsLoaded = await page.evaluate(() => {
+      const imgs = Array.from(document.querySelectorAll('img'));
+      return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+    });
+    expect(imgsLoaded).toBe(true);
+
+    // 2. Customize Kabir's dish & spice preference -> persists on reload
+    const customizeBtns = page.getByRole('button', { name: /^Customize$/i });
+    await customizeBtns.nth(1).click();
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await modal.getByRole('button', { name: /Chole Masala Rice Bowl/i }).click();
+    await modal.getByRole('button', { name: 'Spicy', exact: true }).click();
+    await modal.getByRole('button', { name: /Save choice/i }).click();
+    await expect(modal).toBeHidden();
+    await page.reload();
+    await expect(page.getByText(/Chole Masala Rice Bowl/i).first()).toBeVisible();
+
+    // 3. Confirm group order
+    await page.getByRole('button', { name: /Confirm group order/i }).click();
+    await expect(page.getByText(/Group order confirmed/i).first()).toBeVisible();
+
+    // 4. Mobile 375x812 check -> 0 horizontal overflow & Groups link visible in Schedule sub-nav
+    await page.setViewportSize({ width: 375, height: 812 });
+    const mobileOverflowOk = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth
+    );
+    expect(mobileOverflowOk).toBe(true);
+    await expect(page.getByRole('link', { name: /^Groups$/i })).toBeVisible();
+
+    guard.assertClean();
+  });
+
+  test('13. Food Wastage Prevention: Mark away, auto-pause, Resume early, History waste stat & MCP demand tool', async ({
+    page,
+  }) => {
+    const guard = attachErrorGuards(page);
+    await loginAsDemoStudent(page);
+
+    // 1. Open /calendar and mark away via AvailabilityModal
+    await page.goto('/calendar');
+    await page.getByRole('button', { name: /Mark away/i }).click();
+    const modal = page.getByRole('dialog');
+    await expect(modal).toBeVisible();
+    await modal.getByRole('button', { name: /Next 3 days/i }).click();
+    await modal.getByRole('button', { name: /Save & pause/i }).click();
+    await expect(modal).toBeHidden();
+    await expect(page.getByText(/Travelling/i).first()).toBeVisible();
+
+    // 2. Check /schedules shows paused window & Resume early cleans it up
+    await page.goto('/schedules');
+    await expect(page.getByText(/Paused /i).first()).toBeVisible();
+    await page.getByRole('button', { name: /Resume early/i }).first().click();
+
+    // 3. Check /history displays Waste prevented stat tile
+    await page.goto('/history');
+    await expect(page.getByText(/Waste prevented/i)).toBeVisible();
+
+    // 4. Check /under-the-hood shows report_demand_adjustment MCP tool
+    await page.goto('/under-the-hood');
+    await expect(page.getByText(/report_demand_adjustment/i).first()).toBeVisible();
+
+    guard.assertClean();
   });
 });

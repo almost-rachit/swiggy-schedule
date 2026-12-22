@@ -1,6 +1,7 @@
 import { scheduleStore } from '../db/scheduleStore.js';
 import { getHolidayForDate } from '../config/holidays.js';
 import { addDaysToDateStr, getLocalDatePartsInTimezone, getWeekdayFromDateStr } from '../utils/timezone.js';
+import { formatDeadlineMeta, confirmOccurrence } from './confirmationService.js';
 import { calculatePricing, filterEligibleCatalogue, recommendMealForUser } from './aiRecommendationService.js';
 import { generateOccurrencesForSchedule } from './scheduleService.js';
 import { dispatchNotification, processDueNotifications } from './notificationService.js';
@@ -25,6 +26,8 @@ function buildCartSnapshot(food, pricing, paymentMethod) {
     delivery_fee: pricing.delivery_fee,
     platform_fee: pricing.platform_fee,
     total_payable: pricing.total_payable,
+    campus_batch: Boolean(pricing.campus_batch),
+    student_rewards_savings: Number(pricing.student_rewards_savings || 0),
     payment_method: paymentMethod || 'upi',
     is_simulated: true,
     prepared_at: new Date().toISOString(),
@@ -115,6 +118,7 @@ async function prepareDueOccurrences({
     try {
       const basePreferences = await scheduleStore.getFoodPreferences(occ.user_id);
       const schedule = occ.schedule;
+      const campusBatch = Boolean(schedule?.campus_batch || occ.campus_batch);
       const preferences =
         schedule?.selection_mode === 'ai' &&
         schedule?.ai_budget &&
@@ -136,6 +140,7 @@ async function prepareDueOccurrences({
           mealType: schedule.meal_type || 'lunch',
           recentFoodIds: recentCtx.map((r) => r.food_item_id).filter(Boolean),
           recentRestaurantIds: recentCtx.map((r) => r.restaurant_id).filter(Boolean),
+          campusBatch,
           geminiClientOverride,
         });
         aiExplanation = rec.explanation;
@@ -151,9 +156,10 @@ async function prepareDueOccurrences({
           catalogue: catalogue.food_items,
           preferences,
           mealType: schedule?.meal_type || 'lunch',
+          campusBatch,
         }).filter((f) => f.id !== occ.food_item_id);
         const alt = eligibleAlts[0] || null;
-        const altPricing = alt ? calculatePricing(alt) : null;
+        const altPricing = alt ? calculatePricing(alt, { campusBatch }) : null;
 
         await scheduleStore.updateOccurrenceIfStatus(
           occ.id,
@@ -189,7 +195,7 @@ async function prepareDueOccurrences({
         continue;
       }
 
-      const pricing = calculatePricing(food);
+      const pricing = calculatePricing(food, { campusBatch });
       const cartSnapshot = buildCartSnapshot(
         food,
         pricing,
@@ -270,7 +276,7 @@ async function emitScheduleHealthAlerts({ now, userId = null, webPushOverride = 
         });
         if (res.dispatched) alertsSent += 1;
       } else {
-        const livePrice = calculatePricing(food).total_payable;
+        const livePrice = calculatePricing(food, { campusBatch: Boolean(sched.campus_batch) }).total_payable;
         const savedPrice =
           sched.saved_dish_price !== null && sched.saved_dish_price !== undefined
             ? Number(sched.saved_dish_price)
@@ -307,14 +313,19 @@ async function emitScheduleHealthAlerts({ now, userId = null, webPushOverride = 
       const holiday = getHolidayForDate(dateStr);
       if (!holiday) continue;
 
+      const shortMonth = new Date(`${dateStr}T00:00:00Z`).toLocaleDateString('en-IN', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      });
       const res = await dispatchNotification({
         userId: sched.user_id,
         category: 'holiday',
         severity: 'info',
-        title: `Holiday Ahead: ${holiday.name}`,
-        message: `"${sched.title}" is scheduled on ${dateStr} (${holiday.name}). Skip it now if you won't need delivery.`,
+        title: `${holiday.name} · ${shortMonth}`,
+        message: `${sched.title} scheduled · Skip?`,
         actionUrl: '/',
-        actionLabel: 'Review Calendar',
+        actionLabel: 'Skip day',
         scheduleId: sched.id,
         dedupeKey: `holiday:${sched.id}:${dateStr}`,
         now,
@@ -371,17 +382,85 @@ async function notifyDueConfirmations({ occurrences, now, userId, webPushOverrid
     const foodName = food?.name || occ.cart_snapshot?.food_name || 'Scheduled Meal';
     const isAi = occ.schedule?.selection_mode === 'ai';
 
-    // Phase 06 configurable pre-cutoff in-app reminder
+    // Phase 06 / Opt-in Auto-Confirm: inside confirmation window before cutoff
     if (nowMs >= leadStartMs && nowMs < deadlineMs) {
+      const deadlineMeta = formatDeadlineMeta(occ.confirmation_deadline, occ.status, now);
+      const minsLeft = Math.max(1, Math.round((deadlineMs - nowMs) / 60000));
+      const confirmByLabel = deadlineMeta.confirm_by_ist || 'cutoff';
+
+      if (occ.schedule?.auto_confirm === true) {
+        try {
+          const autoRes = await confirmOccurrence(occ.user_id, occ.id, {
+            now,
+            confirmedVia: 'auto',
+          });
+          if (autoRes?.status === 'unavailable') {
+            await dispatchNotification({
+              userId: occ.user_id,
+              category: 'reminder',
+              severity: 'warning',
+              title: `${foodName} unavailable`,
+              message: `Auto-confirm paused · Tap to swap`,
+              actionUrl: `/confirmations?occurrenceId=${encodeURIComponent(occ.id)}`,
+              actionLabel: 'Review & Swap',
+              occurrenceId: occ.id,
+              scheduleId: occ.schedule_id,
+              dedupeKey: `autoconfirm_guard:${occ.id}`,
+              critical: true,
+              now,
+              webPushOverride,
+            });
+          } else {
+            await dispatchNotification({
+              userId: occ.user_id,
+              category: 'reminder',
+              severity: 'info',
+              title: 'Auto-confirmed',
+              message: `${foodName} · ${confirmByLabel}`,
+              actionUrl: `/confirmations?occurrenceId=${encodeURIComponent(occ.id)}`,
+              actionLabel: 'View meal',
+              occurrenceId: occ.id,
+              scheduleId: occ.schedule_id,
+              dedupeKey: `autoconfirm_done:${occ.id}`,
+              critical: false,
+              now,
+              webPushOverride,
+            });
+          }
+          continue;
+        } catch (err) {
+          const isBudgetOrPrice = /budget|price|exceeds/i.test(err?.message || '');
+          await dispatchNotification({
+            userId: occ.user_id,
+            category: 'reminder',
+            severity: 'warning',
+            title: isBudgetOrPrice ? 'Price changed' : `Confirm by ${confirmByLabel}`,
+            message: isBudgetOrPrice
+              ? `${foodName} · Tap to review`
+              : `${foodName} · ${minsLeft}m left`,
+            actionUrl: `/confirmations?occurrenceId=${encodeURIComponent(occ.id)}`,
+            actionLabel: 'Review & Confirm',
+            occurrenceId: occ.id,
+            scheduleId: occ.schedule_id,
+            dedupeKey: `autoconfirm_err:${occ.id}`,
+            critical: true,
+            now,
+            webPushOverride,
+          });
+          inAppReminderCount += 1;
+          continue;
+        }
+      }
+
       const urgent = deadlineMs - nowMs <= 15 * 60 * 1000;
       const inAppRes = await dispatchNotification({
         userId: occ.user_id,
         category: 'reminder',
         severity: urgent ? 'warning' : 'info',
-        title: urgent ? `Urgent: Confirm ${foodName}` : `Confirm Your ${occ.schedule?.meal_type === 'dinner' ? 'Dinner' : 'Lunch'}`,
-        message: `${foodName} (${occ.scheduled_date} • ₹${occ.total_amount || occ.cart_snapshot?.total_payable || 0}) needs confirmation before cutoff.`,
+        title: `Confirm by ${confirmByLabel}`,
+        message: `${foodName} · ${minsLeft}m left`,
         actionUrl: `/confirmations?occurrenceId=${encodeURIComponent(occ.id)}`,
-        actionLabel: isAi ? 'Review & Swap' : 'Review & Confirm',
+        actionLabel: isAi ? 'Review & Swap' : 'Confirm',
         occurrenceId: occ.id,
         scheduleId: occ.schedule_id,
         dedupeKey: `reminder:${occ.id}:${leadMinutes}`,
@@ -624,7 +703,8 @@ async function executeConfirmedOrders({
       const food = occ.food_item_id
         ? catalogue.food_items.find((f) => f.id === occ.food_item_id) || null
         : null;
-      const pricing = food ? calculatePricing(food) : null;
+      const campusBatch = Boolean(occ.campus_batch || occ.schedule?.campus_batch);
+      const pricing = food ? calculatePricing(food, { campusBatch }) : null;
       const totalAmount = pricing?.total_payable ?? Number(occ.total_amount || 0);
 
       await scheduleStore.updateOccurrenceIfStatus(occ.id, ['confirmed'], {
@@ -643,6 +723,8 @@ async function executeConfirmedOrders({
         total_amount: totalAmount,
         payment_method: occ.payment_method || 'upi',
         order_status: 'confirmed',
+        campus_batch: campusBatch,
+        student_rewards_savings: pricing?.student_rewards_savings || 0,
       });
 
       await sendPushToUser(

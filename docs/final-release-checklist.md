@@ -1,22 +1,23 @@
 # Swiggy Scheduled Meals — Final Release & Demo Checklist
 
-> **WARNING: DO NOT DEPLOY TO PUBLIC PRODUCTION.**  
-> This prototype lacks verified Supabase Auth JWT enforcement on API routes and uses simulated order execution. Keep for local/controlled hackathon demonstration only.
+> **WARNING: PRIVATE PROTOTYPE — DO NOT PUBLISH OR DEPLOY PUBLICLY WITHOUT SWIGGY APPROVAL.**  
+> Built for local/controlled Swiggy Food for Thought 2.0 demonstration using simulated order execution.
 
 ---
 
 ## 1. Environment Setup
-- **Backend (`backend/.env`):** Verify from [backend/.env.example](file:///Users/lakhyajeetmohanty/Antigravity%20/swiigy/backend/.env.example):
+- **Backend (`backend/.env`):** Verify from [backend/.env.example](../backend/.env.example):
   - `PORT=4000`
   - `NODE_ENV=development`
   - `FRONTEND_URL=http://localhost:5173`
   - `DEMO_MODE=true` (set `false` only when testing live Supabase)
   - `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (when `DEMO_MODE=false`)
   - `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-4-hydrogen`
-- **Frontend (`frontend/.env`):** Verify from [frontend/.env.example](file:///Users/lakhyajeetmohanty/Antigravity%20/swiigy/frontend/.env.example):
+  - Optional `SWIGGY_MCP_ENABLED`, `SWIGGY_MCP_URL`, `SWIGGY_MCP_TOKEN`
+- **Frontend (`frontend/.env`):** Verify from [frontend/.env.example](../frontend/.env.example):
   - `VITE_API_BASE_URL=http://localhost:4000/api`
   - `VITE_DEMO_MODE=true`
-- Ensure `.env` files remain excluded by [.gitignore](file:///Users/lakhyajeetmohanty/Antigravity%20/swiigy/.gitignore).
+- Ensure `.env` files remain excluded by [.gitignore](../.gitignore).
 
 ## 2. Database Migrations (When Using Supabase)
 Run in Supabase SQL Editor in order:
@@ -46,7 +47,7 @@ To reset local demo state to clean seed data **without touching production Supab
 1. Ensure `DEMO_MODE=true` in `backend/.env`.
 2. Stop the backend server.
 3. Remove `backend/data/demo-db.json` (`rm -f backend/data/demo-db.json`).
-4. Restart `cd backend && npm start` — `demo-db.json` reinitializes automatically with the 2 sample schedules and fresh catalogue.
+4. Restart `cd backend && npm start` — `demo-db.json` reinitializes automatically with the 3 seeded campus schedules and fresh catalogue.
 
 ## 6. Troubleshooting
 - **"Could not load schedules — Failed to fetch":** Confirm backend is running on port `4000` (`lsof -nP -iTCP:4000 -sTCP:LISTEN`) and `VITE_API_BASE_URL=http://localhost:4000/api`.

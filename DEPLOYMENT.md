@@ -1,5 +1,7 @@
 # Deployment & Production Runbook — Swiggy Autopilot
 
+> **Competition Compliance:** Keep private for **Swiggy Food for Thought 2.0** evaluation only. Do not publish or deploy public showcases without prior Swiggy approval.
+
 Production deployment guide for the **Frontend (Vercel / static CDN)** and **Backend (Render Web Service + optional Background Worker)** with **Supabase PostgreSQL**.
 
 ---
@@ -37,6 +39,7 @@ Templates are provided in `backend/.env.example` and `frontend/.env.example`. **
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_TIMEOUT_MS` | AI meal selection (defaults cleanly to deterministic engine if unset/timed out; timeout must be `>= 500` ms) |
+| `SWIGGY_MCP_ENABLED`, `SWIGGY_MCP_URL`, `SWIGGY_MCP_TOKEN`, `SWIGGY_MCP_TIMEOUT_MS` | Optional Live Swiggy Food MCP Streamable HTTP endpoint (defaults cleanly to deterministic JSON-RPC sandbox) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web Push pair (`VAPID_SUBJECT` must start with `mailto:` or `https://`). Must be set as a complete pair or omitted. |
 | `RATE_LIMIT_*` | Tuning for auth, trigger, and general API buckets |
 | `SUPABASE_DB_URL` | Optional connection string used by migration verification/apply CLI |

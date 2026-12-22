@@ -13,11 +13,21 @@ export const DISH_PHOTO_BY_ID = {
   '20000000-0000-4000-8000-000000000006': '/dishes/veg-hakka-noodles.jpg',
   '20000000-0000-4000-8000-000000000007': '/dishes/pepper-chicken-rice-bowl.jpg',
   '20000000-0000-4000-8000-000000000008': '/dishes/chettinad-veg-biryani.jpg',
+  '20000000-0000-4000-8000-000000000009': '/dishes/paneer-rice-bowl.jpg',
+  '20000000-0000-4000-8000-000000000010': '/dishes/rajma-chawal-bowl.jpg',
+  '20000000-0000-4000-8000-000000000011': '/dishes/mini-veg-thali.jpg',
+  '20000000-0000-4000-8000-000000000012': '/dishes/veg-hakka-noodles.jpg',
+  '20000000-0000-4000-8000-000000000013': '/dishes/masala-dosa-idli-combo.jpg',
 };
 
 const DISH_PHOTO_BY_KEYWORD = [
   ['paneer', '/dishes/paneer-rice-bowl.jpg'],
   ['rajma', '/dishes/rajma-chawal-bowl.jpg'],
+  ['chole', '/dishes/rajma-chawal-bowl.jpg'],
+  ['dal rice', '/dishes/mini-veg-thali.jpg'],
+  ['dal', '/dishes/mini-veg-thali.jpg'],
+  ['maggi', '/dishes/veg-hakka-noodles.jpg'],
+  ['sandwich', '/dishes/masala-dosa-idli-combo.jpg'],
   ['dosa', '/dishes/masala-dosa-idli-combo.jpg'],
   ['idli', '/dishes/masala-dosa-idli-combo.jpg'],
   ['thali', '/dishes/mini-veg-thali.jpg'],

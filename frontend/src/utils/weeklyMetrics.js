@@ -23,13 +23,25 @@ function resolveScheduleEstimatedMealCost(schedule, getCatalogueItemById, aiPref
         : null;
     const raw = live || schedule.fixedFoodItem;
     if (!raw) return 0;
+    const deliveryFee = schedule.campusBatch ? 0 : Number(raw.delivery_fee ?? 15);
     return (
-      live?.totalPayable ??
-      raw.total_payable ??
-      Number(raw.price || 0) + Number(raw.delivery_fee ?? 15) + PLATFORM_FEE
+      (schedule.campusBatch
+        ? Number(raw.price || 0) + deliveryFee + PLATFORM_FEE
+        : live?.totalPayable ??
+          raw.total_payable ??
+          Number(raw.price || 0) + deliveryFee + PLATFORM_FEE)
     );
   }
   return Number(schedule.aiBudget || aiPreferences?.dailyBudget || 150);
+}
+
+function resolveScheduleDeliverySavings(schedule, getCatalogueItemById) {
+  if (!schedule?.campusBatch) return 0;
+  if (schedule.selectionMode === 'fixed' && schedule.fixedFoodId && getCatalogueItemById) {
+    const live = getCatalogueItemById(schedule.fixedFoodId);
+    if (live?.delivery_fee !== undefined) return Number(live.delivery_fee);
+  }
+  return Number(schedule.fixedFoodItem?.delivery_fee ?? 15);
 }
 
 /**
@@ -59,6 +71,7 @@ export function computeWeeklyOverview({
   let projectedUpcomingCount = 0;
   let projectedSkippedCount = 0;
   let projectedSpend = 0;
+  let projectedSavings = 0;
 
   for (const dateStr of weekDates) {
     if (dateStr < todayStr) continue;
@@ -83,6 +96,7 @@ export function computeWeeklyOverview({
           getCatalogueItemById,
           aiPreferences
         );
+        projectedSavings += resolveScheduleDeliverySavings(s, getCatalogueItemById);
       }
     }
   }
@@ -113,6 +127,17 @@ export function computeWeeklyOverview({
     (sum, o) => sum + Number(o.pricing?.total_payable ?? o.total_amount ?? 0),
     0
   );
+  const confirmedSavings = confirmedOccurrences.reduce(
+    (sum, o) => sum + Number(o.student_rewards_savings || o.pricing?.student_rewards_savings || 0),
+    0
+  );
+  const actionableSavings = actionableOccurrences.reduce(
+    (sum, o) => sum + Number(o.student_rewards_savings || o.pricing?.student_rewards_savings || 0),
+    0
+  );
+  const studentRewardsSavedThisWeek = Math.round(
+    confirmedSavings + actionableSavings + projectedSavings
+  );
   const estimatedWeeklySpend = Math.round(confirmedSpend + actionableSpend + projectedSpend);
 
   // Chronological upcoming meals (today onward, sorted by date then preferred_time)
@@ -133,6 +158,7 @@ export function computeWeeklyOverview({
     upcomingCount,
     skippedCount,
     remainingThisWeek,
+    studentRewardsSavedThisWeek,
     completionPercent,
     estimatedWeeklySpend,
     upcomingMeals,

@@ -85,6 +85,24 @@ export async function toggleSchedule(req, res, next) {
   }
 }
 
+export async function toggleScheduleAutoConfirm(req, res, next) {
+  try {
+    const raw = req.body?.auto_confirm;
+    if (typeof raw !== 'boolean') {
+      throw new ValidationError('auto_confirm must be a boolean');
+    }
+    const result = await updateUserSchedule(
+      req.user.id,
+      req.params.id,
+      { auto_confirm: raw },
+      { dbClient: req.dbClient }
+    );
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+}
+
 export async function toggleAllSchedules(req, res, next) {
   try {
     const active = req.body?.active;

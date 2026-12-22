@@ -280,11 +280,23 @@ export const scheduleStore = {
           return {
             ...item,
             price: Number(item.price),
+            nutrition_tags: Array.isArray(item.nutrition_tags)
+              ? item.nutrition_tags
+              : ['balanced'],
+            approx_calories: Number(item.approx_calories ?? 480),
+            approx_protein_grams: Number(item.approx_protein_grams ?? 14),
+            approx_carbs_grams: Number(item.approx_carbs_grams ?? 58),
+            approx_fat_grams: Number(item.approx_fat_grams ?? 14),
+            available: Boolean(
+              (item.availability_status ?? true) && (rest?.availability_status ?? true)
+            ),
             restaurant_name: rest?.name || 'Unknown Restaurant',
             restaurant_rating: Number(rest?.rating ?? 4.2),
             delivery_fee: Number(rest?.delivery_fee ?? 15),
             eta_minutes: Number(rest?.eta_minutes ?? 25),
             restaurant_available: Boolean(rest?.availability_status ?? true),
+            open_late: Boolean(rest?.open_late),
+            late_night_hours: rest?.late_night_hours || null,
           };
         }),
       };
@@ -310,8 +322,18 @@ export const scheduleStore = {
         is_vegan: Boolean(item.is_vegan),
         contains_egg: Boolean(item.contains_egg),
         cuisine: item.cuisine || 'Indian',
+        nutrition_tags: Array.isArray(item.nutrition_tags)
+          ? item.nutrition_tags
+          : ['balanced'],
+        approx_calories: Number(item.approx_calories ?? 480),
+        approx_protein_grams: Number(item.approx_protein_grams ?? 14),
+        approx_carbs_grams: Number(item.approx_carbs_grams ?? 58),
+        approx_fat_grams: Number(item.approx_fat_grams ?? 14),
         meal_tags: Array.isArray(item.meal_tags) ? item.meal_tags : ['lunch', 'dinner'],
         availability_status: item.availability_status,
+        available: Boolean(
+          item.availability_status && (item.restaurants?.availability_status ?? true)
+        ),
         restaurant_name: item.restaurants?.name || 'Unknown Restaurant',
         restaurant_rating: Number(item.restaurants?.rating ?? 4.2),
         delivery_fee: 15,
@@ -350,6 +372,8 @@ export const scheduleStore = {
                 ? Number(s.saved_dish_price)
                 : null,
             skipped_dates: Array.isArray(s.skipped_dates) ? s.skipped_dates : [],
+            campus_batch: Boolean(s.campus_batch),
+            auto_confirm: Boolean(s.auto_confirm),
             weekdays,
           };
         });
@@ -382,6 +406,8 @@ export const scheduleStore = {
           ? Number(s.saved_dish_price)
           : null,
       skipped_dates: Array.isArray(s.skipped_dates) ? s.skipped_dates : [],
+      campus_batch: Boolean(s.campus_batch),
+            auto_confirm: Boolean(s.auto_confirm),
       created_at: s.created_at,
       weekdays: (s.schedule_days || []).map((d) => d.weekday).sort((a, b) => a - b),
     }));
@@ -419,6 +445,8 @@ export const scheduleStore = {
           ? Number(payload.saved_dish_price)
           : null,
       skipped_dates: Array.isArray(payload.skipped_dates) ? payload.skipped_dates : [],
+      campus_batch: Boolean(payload.campus_batch),
+      auto_confirm: Boolean(payload.auto_confirm),
       created_at: new Date().toISOString(),
     };
 
@@ -452,6 +480,8 @@ export const scheduleStore = {
         ai_budget: _ab,
         saved_dish_price: _sp,
         skipped_dates: _sk,
+        campus_batch: _cb,
+        auto_confirm: _ac,
         ...coreRecord
       } = record;
       const retry = await supabase
@@ -525,6 +555,14 @@ export const scheduleStore = {
         skipped_dates: Array.isArray(updates.skipped_dates)
           ? updates.skipped_dates
           : existing.skipped_dates ?? [],
+        campus_batch:
+          updates.campus_batch !== undefined
+            ? Boolean(updates.campus_batch)
+            : Boolean(existing.campus_batch),
+        auto_confirm:
+          updates.auto_confirm !== undefined
+            ? Boolean(updates.auto_confirm)
+            : Boolean(existing.auto_confirm),
       };
       state.schedules[idx] = next;
 
@@ -565,6 +603,8 @@ export const scheduleStore = {
       patch.saved_dish_price = updates.saved_dish_price;
     }
     if (updates.skipped_dates !== undefined) patch.skipped_dates = updates.skipped_dates;
+    if (updates.campus_batch !== undefined) patch.campus_batch = Boolean(updates.campus_batch);
+    if (updates.auto_confirm !== undefined) patch.auto_confirm = Boolean(updates.auto_confirm);
 
     let { error } = await supabase
       .from('schedules')
@@ -578,6 +618,8 @@ export const scheduleStore = {
         ai_budget: _ab,
         saved_dish_price: _sp,
         skipped_dates: _sk,
+        campus_batch: _cb,
+        auto_confirm: _ac,
         ...corePatch
       } = patch;
       const retry = await supabase
@@ -811,6 +853,8 @@ export const scheduleStore = {
       lifecycle_stage: payload.lifecycle_stage || 'OCCURRENCE_GENERATED',
       prepare_at: payload.prepare_at ?? null,
       cart_snapshot: payload.cart_snapshot ?? null,
+      campus_batch: Boolean(payload.campus_batch),
+      auto_confirm: Boolean(payload.auto_confirm),
       execution_attempts: Number(payload.execution_attempts || 0),
       last_attempt_at: payload.last_attempt_at ?? null,
       created_at: new Date().toISOString(),
@@ -847,6 +891,8 @@ export const scheduleStore = {
         timezone_snapshot: _tz,
         ai_reasoning: _ar,
         ai_source: _as,
+        campus_batch: _cb,
+        auto_confirm: _ac,
         ...coreRecord
       } = record;
       const retry = await supabase
@@ -875,11 +921,16 @@ export const scheduleStore = {
       user_id: userId,
       dietary_type: 'veg',
       spice_level: 'medium',
+      nutrition_focus: 'balanced',
       preferred_cuisines: ['North Indian', 'South Indian'],
       disliked_items: [],
       liked_food_ids: [],
       disliked_food_ids: [],
       daily_budget: 150,
+      budget_period: 'monthly',
+      budget_amount: 3000,
+      meal_allocation: { breakfast: 15, lunch: 35, snacks: 15, dinner: 35 },
+      budget_alerts_enabled: true,
       meal_type: 'lunch',
       variety_preference: 'balanced',
     };
@@ -899,7 +950,12 @@ export const scheduleStore = {
         ...defaultPrefs,
         ...pref,
         daily_budget: Number(pref.daily_budget),
+        budget_period: pref.budget_period || 'monthly',
+        budget_amount: Number(pref.budget_amount ?? 3000),
+        meal_allocation: pref.meal_allocation || { breakfast: 15, lunch: 35, snacks: 15, dinner: 35 },
+        budget_alerts_enabled: pref.budget_alerts_enabled !== false,
         spice_level: pref.spice_level || 'medium',
+        nutrition_focus: pref.nutrition_focus || 'balanced',
         liked_food_ids: Array.isArray(pref.liked_food_ids) ? pref.liked_food_ids : [],
         disliked_food_ids: Array.isArray(pref.disliked_food_ids) ? pref.disliked_food_ids : [],
       };
@@ -915,9 +971,14 @@ export const scheduleStore = {
     return {
       ...data,
       daily_budget: Number(data.daily_budget),
+      budget_period: data.budget_period || 'monthly',
+      budget_amount: Number(data.budget_amount ?? 3000),
+      meal_allocation: data.meal_allocation || { breakfast: 15, lunch: 35, snacks: 15, dinner: 35 },
+      budget_alerts_enabled: data.budget_alerts_enabled !== false,
       meal_type: data.meal_type || 'lunch',
       variety_preference: data.variety_preference || 'balanced',
       spice_level: data.spice_level || 'medium',
+      nutrition_focus: data.nutrition_focus || 'balanced',
       liked_food_ids: Array.isArray(data.liked_food_ids) ? data.liked_food_ids : [],
       disliked_food_ids: Array.isArray(data.disliked_food_ids) ? data.disliked_food_ids : [],
     };
@@ -929,6 +990,7 @@ export const scheduleStore = {
       user_id: userId,
       dietary_type: updates.dietary_type,
       spice_level: updates.spice_level || 'medium',
+      nutrition_focus: updates.nutrition_focus || 'balanced',
       preferred_cuisines: Array.isArray(updates.preferred_cuisines)
         ? updates.preferred_cuisines
         : [],
@@ -942,6 +1004,10 @@ export const scheduleStore = {
         ? updates.disliked_food_ids
         : [],
       daily_budget: Number(updates.daily_budget),
+      budget_period: updates.budget_period || 'monthly',
+      budget_amount: Number(updates.budget_amount ?? 3000),
+      meal_allocation: updates.meal_allocation || { breakfast: 15, lunch: 35, snacks: 15, dinner: 35 },
+      budget_alerts_enabled: updates.budget_alerts_enabled !== false,
       meal_type: updates.meal_type || 'lunch',
       variety_preference: updates.variety_preference || 'balanced',
       updated_at: new Date().toISOString(),
@@ -976,6 +1042,11 @@ export const scheduleStore = {
         meal_type: _m,
         variety_preference: _v,
         spice_level: _sp,
+        nutrition_focus: _nf,
+        budget_period: _bp,
+        budget_amount: _ba,
+        meal_allocation: _ma,
+        budget_alerts_enabled: _bae,
         liked_food_ids: _lf,
         disliked_food_ids: _df,
         ...corePayload
@@ -1354,6 +1425,9 @@ export const scheduleStore = {
       payment_method: entry.payment_method || 'upi',
       is_simulated: true,
       execution_error: entry.execution_error ?? null,
+      campus_batch: Boolean(entry.campus_batch),
+      student_rewards_savings: Number(entry.student_rewards_savings || 0),
+      mcp_cart_id: entry.mcp_cart_id || null,
       created_at: new Date().toISOString(),
     };
 
@@ -1373,11 +1447,27 @@ export const scheduleStore = {
       return record;
     }
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('order_history')
       .upsert(record, { onConflict: 'scheduled_order_id' })
       .select()
       .single();
+    if (error && error.message?.includes('column')) {
+      const {
+        campus_batch: _cb,
+        auto_confirm: _ac,
+        student_rewards_savings: _sr,
+        mcp_cart_id: _mc,
+        ...coreRecord
+      } = record;
+      const retry = await supabase
+        .from('order_history')
+        .upsert(coreRecord, { onConflict: 'scheduled_order_id' })
+        .select()
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) throw new Error(error.message);
     return data;
   },
@@ -2051,5 +2141,311 @@ export const scheduleStore = {
     if (error && error.message?.includes('does not exist')) return [];
     if (error) throw new Error(error.message);
     return data || [];
+  },
+
+  async listMealGroups(userId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.meal_groups)) state.meal_groups = [];
+      if (!Array.isArray(state.meal_group_members)) state.meal_group_members = [];
+      const groups = state.meal_groups.filter((g) => g.owner_user_id === userId);
+      return groups.map((g) => ({
+        ...g,
+        members: state.meal_group_members.filter((m) => m.group_id === g.id),
+      }));
+    }
+    const { data: groups, error } = await supabase
+      .from('meal_groups')
+      .select('*, meal_group_members(*)')
+      .eq('owner_user_id', userId)
+      .order('created_at', { ascending: true });
+    if (error && error.message?.includes('does not exist')) return [];
+    if (error) throw new Error(error.message);
+    return (groups || []).map((g) => ({
+      ...g,
+      members: Array.isArray(g.meal_group_members) ? g.meal_group_members : [],
+    }));
+  },
+
+  async getMealGroupById(groupId, userId, { dbClient } = {}) {
+    const groups = await this.listMealGroups(userId, { dbClient });
+    return groups.find((g) => g.id === groupId) || null;
+  },
+
+  async createMealGroup(payload, members = [], { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const now = new Date().toISOString();
+    const groupRow = {
+      id: payload.id || crypto.randomUUID(),
+      owner_user_id: payload.owner_user_id,
+      name: payload.name,
+      hostel_address: payload.hostel_address || 'Hostel Block B, Campus Gate',
+      invite_code: payload.invite_code,
+      restaurant_id: payload.restaurant_id,
+      restaurant_name: payload.restaurant_name,
+      meal_type: payload.meal_type || 'dinner',
+      days_of_week: Array.isArray(payload.days_of_week) ? payload.days_of_week : [1, 3, 5],
+      scheduled_time: payload.scheduled_time || '20:30',
+      is_active: payload.is_active !== false,
+      campus_batch: Boolean(payload.campus_batch),
+      created_at: now,
+      updated_at: now,
+    };
+    const memberRows = members.map((m) => ({
+      id: m.id || crypto.randomUUID(),
+      group_id: groupRow.id,
+      user_id: m.user_id || null,
+      display_name: m.display_name,
+      avatar_seed: m.avatar_seed || String(m.display_name || 'RM').slice(0, 2).toUpperCase(),
+      dietary_preference: m.dietary_preference || 'veg',
+      spice_level: m.spice_level || 'medium',
+      custom_note: m.custom_note || '',
+      selected_dish_id: m.selected_dish_id || null,
+      selected_dish_name: m.selected_dish_name || null,
+      selected_dish_price: Number(m.selected_dish_price || 0),
+      is_confirmed: Boolean(m.is_confirmed),
+      is_skipped: Boolean(m.is_skipped),
+      created_at: now,
+      updated_at: now,
+    }));
+
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.meal_groups)) state.meal_groups = [];
+      if (!Array.isArray(state.meal_group_members)) state.meal_group_members = [];
+      state.meal_groups.push(groupRow);
+      state.meal_group_members.push(...memberRows);
+      persistDemoState();
+      return { ...groupRow, members: memberRows };
+    }
+
+    const { data: created, error } = await supabase
+      .from('meal_groups')
+      .insert(groupRow)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    if (memberRows.length > 0) {
+      await supabase.from('meal_group_members').insert(memberRows);
+    }
+    return { ...created, members: memberRows };
+  },
+
+  async updateMealGroup(groupId, userId, patch, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const now = new Date().toISOString();
+    if (!supabase) {
+      const state = ensureDemoState();
+      const idx = (state.meal_groups || []).findIndex(
+        (g) => g.id === groupId && g.owner_user_id === userId
+      );
+      if (idx < 0) return null;
+      state.meal_groups[idx] = { ...state.meal_groups[idx], ...patch, updated_at: now };
+      persistDemoState();
+      const members = (state.meal_group_members || []).filter((m) => m.group_id === groupId);
+      return { ...state.meal_groups[idx], members };
+    }
+    const { data, error } = await supabase
+      .from('meal_groups')
+      .update({ ...patch, updated_at: now })
+      .eq('id', groupId)
+      .eq('owner_user_id', userId)
+      .select('*, meal_group_members(*)')
+      .single();
+    if (error) return null;
+    return {
+      ...data,
+      members: Array.isArray(data.meal_group_members) ? data.meal_group_members : [],
+    };
+  },
+
+  async addGroupMember(groupId, member, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const now = new Date().toISOString();
+    const row = {
+      id: member.id || crypto.randomUUID(),
+      group_id: groupId,
+      user_id: member.user_id || null,
+      display_name: member.display_name,
+      avatar_seed: member.avatar_seed || String(member.display_name || 'RM').slice(0, 2).toUpperCase(),
+      dietary_preference: member.dietary_preference || 'veg',
+      spice_level: member.spice_level || 'medium',
+      custom_note: member.custom_note || '',
+      selected_dish_id: member.selected_dish_id || null,
+      selected_dish_name: member.selected_dish_name || null,
+      selected_dish_price: Number(member.selected_dish_price || 0),
+      is_confirmed: Boolean(member.is_confirmed),
+      is_skipped: Boolean(member.is_skipped),
+      created_at: now,
+      updated_at: now,
+    };
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.meal_group_members)) state.meal_group_members = [];
+      state.meal_group_members.push(row);
+      persistDemoState();
+      return row;
+    }
+    const { data, error } = await supabase
+      .from('meal_group_members')
+      .insert(row)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async updateGroupMember(groupId, memberId, patch, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const now = new Date().toISOString();
+    if (!supabase) {
+      const state = ensureDemoState();
+      const idx = (state.meal_group_members || []).findIndex(
+        (m) => m.id === memberId && m.group_id === groupId
+      );
+      if (idx < 0) return null;
+      state.meal_group_members[idx] = {
+        ...state.meal_group_members[idx],
+        ...patch,
+        updated_at: now,
+      };
+      persistDemoState();
+      return state.meal_group_members[idx];
+    }
+    const { data, error } = await supabase
+      .from('meal_group_members')
+      .update({ ...patch, updated_at: now })
+      .eq('id', memberId)
+      .eq('group_id', groupId)
+      .select()
+      .single();
+    if (error) return null;
+    return data;
+  },
+
+  async deleteGroupMember(groupId, memberId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      const before = (state.meal_group_members || []).length;
+      state.meal_group_members = (state.meal_group_members || []).filter(
+        (m) => !(m.id === memberId && m.group_id === groupId)
+      );
+      const removed = state.meal_group_members.length < before;
+      if (removed) persistDemoState();
+      return removed;
+    }
+    const { error } = await supabase
+      .from('meal_group_members')
+      .delete()
+      .eq('id', memberId)
+      .eq('group_id', groupId);
+    return !error;
+  },
+
+  async listAvailabilityPeriods(userId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.user_availability_periods)) {
+        state.user_availability_periods = [];
+      }
+      return state.user_availability_periods
+        .filter((p) => p.user_id === userId)
+        .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)));
+    }
+    const { data, error } = await supabase
+      .from('user_availability_periods')
+      .select('*')
+      .eq('user_id', userId)
+      .order('start_date', { ascending: true });
+    if (error && error.message?.includes('does not exist')) return [];
+    if (error) throw new Error(error.message);
+    return data || [];
+  },
+
+  async createAvailabilityPeriod(userId, payload, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    const row = {
+      id: payload.id || crypto.randomUUID(),
+      user_id: userId,
+      start_date: payload.start_date,
+      end_date: payload.end_date,
+      reason: payload.reason || 'away',
+      label: payload.label || 'Away',
+      auto_pause_schedules: payload.auto_pause_schedules !== false,
+      schedule_ids: Array.isArray(payload.schedule_ids) ? payload.schedule_ids : null,
+      created_at: new Date().toISOString(),
+    };
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.user_availability_periods)) {
+        state.user_availability_periods = [];
+      }
+      state.user_availability_periods.push(row);
+      persistDemoState();
+      return row;
+    }
+    const { data, error } = await supabase
+      .from('user_availability_periods')
+      .insert(row)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async deleteAvailabilityPeriod(userId, periodId, { dbClient } = {}) {
+    const supabase = dbClient || getSupabaseClient();
+    if (!supabase) {
+      const state = ensureDemoState();
+      if (!Array.isArray(state.user_availability_periods)) return null;
+      const idx = state.user_availability_periods.findIndex(
+        (p) => p.id === periodId && p.user_id === userId
+      );
+      if (idx < 0) return null;
+      const [removed] = state.user_availability_periods.splice(idx, 1);
+      persistDemoState();
+      return removed;
+    }
+    const { data, error } = await supabase
+      .from('user_availability_periods')
+      .delete()
+      .eq('id', periodId)
+      .eq('user_id', userId)
+      .select()
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data;
+  },
+
+  async listDismissedSuggestionKeys(userId) {
+    const state = ensureDemoState();
+    if (!Array.isArray(state.dismissed_skip_suggestions)) {
+      state.dismissed_skip_suggestions = [];
+    }
+    return state.dismissed_skip_suggestions
+      .filter((d) => d.user_id === userId)
+      .map((d) => d.suggestion_id);
+  },
+
+  async dismissSuggestionKey(userId, suggestionId) {
+    const state = ensureDemoState();
+    if (!Array.isArray(state.dismissed_skip_suggestions)) {
+      state.dismissed_skip_suggestions = [];
+    }
+    const exists = state.dismissed_skip_suggestions.some(
+      (d) => d.user_id === userId && d.suggestion_id === suggestionId
+    );
+    if (!exists) {
+      state.dismissed_skip_suggestions.push({
+        user_id: userId,
+        suggestion_id: suggestionId,
+        created_at: new Date().toISOString(),
+      });
+      persistDemoState();
+    }
+    return true;
   },
 };

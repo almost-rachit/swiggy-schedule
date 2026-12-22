@@ -51,18 +51,28 @@ async function callWithTimeout(promiseFactory, timeoutMs) {
   }
 }
 
-export function calculatePricing(item) {
+export function calculatePricing(item, { campusBatch = false } = {}) {
   const itemPrice = Number(item.price || 0);
-  const deliveryFee = Number(item.delivery_fee ?? 15);
+  const baseDeliveryFee = Number(item.delivery_fee ?? 15);
+  const deliveryFee = campusBatch ? 0 : baseDeliveryFee;
   const platformFee = PLATFORM_FEE;
   const feesTotal = deliveryFee + platformFee;
-  return {
+  const baseResult = {
     item_price: itemPrice,
     delivery_fee: deliveryFee,
     platform_fee: platformFee,
     fees_total: feesTotal,
     total_payable: itemPrice + feesTotal,
   };
+  if (campusBatch) {
+    return {
+      ...baseResult,
+      campus_batch: true,
+      original_delivery_fee: baseDeliveryFee,
+      student_rewards_savings: baseDeliveryFee,
+    };
+  }
+  return baseResult;
 }
 
 export function isItemVegan(item) {
@@ -121,6 +131,7 @@ export function filterEligibleCatalogue({
   preferences,
   mealType,
   excludeFoodIds = [],
+  campusBatch = false,
 }) {
   const budget = Number(preferences?.daily_budget || 0);
   const dietary = preferences?.dietary_type || 'veg';
@@ -135,7 +146,7 @@ export function filterEligibleCatalogue({
     if (!matchesDietaryPreference(item, dietary)) return false;
     if (getDislikedMatchReason(item, preferences)) return false;
 
-    const { total_payable } = calculatePricing(item);
+    const { total_payable } = calculatePricing(item, { campusBatch });
     if (budget > 0 && total_payable > budget) return false;
 
     return true;
@@ -152,6 +163,7 @@ export function validateAiCandidate({
   preferences,
   mealType,
   excludeFoodIds = [],
+  campusBatch = false,
 }) {
   if (!candidate || typeof candidate !== 'object' || !candidate.food_item_id) {
     return { valid: false, reason: 'Missing food_item_id in AI output' };
@@ -185,7 +197,7 @@ export function validateAiCandidate({
     return { valid: false, reason: dislikeReason };
   }
 
-  const pricing = calculatePricing(dbItem);
+  const pricing = calculatePricing(dbItem, { campusBatch });
   const budget = Number(preferences?.daily_budget || 0);
   if (budget > 0 && pricing.total_payable > budget) {
     return {
@@ -283,9 +295,14 @@ function buildStructuredReasons({
 
   if (budget > 0) {
     reasons.push(
-      `₹${pricing.total_payable} total (incl. ₹${pricing.fees_total} fees) fits your ₹${budget} cap`
+      pricing.campus_batch
+        ? `₹${pricing.total_payable} total (₹0 Campus Batch delivery via Student Rewards) fits your ₹${budget} cap`
+        : `₹${pricing.total_payable} total (incl. ₹${pricing.fees_total} fees) fits your ₹${budget} cap`
     );
     matchedTags.push('Within Budget');
+    if (pricing.campus_batch) {
+      matchedTags.push('Student Rewards');
+    }
   }
 
   if (mealType) {
@@ -301,6 +318,7 @@ function selectBestDeterministic({
   mealType = 'lunch',
   recentFoodIds = [],
   recentRestaurantIds = [],
+  campusBatch = false,
 }) {
   const preferredCuisines = new Set(
     (preferences?.preferred_cuisines || []).map((c) => String(c).toLowerCase())
@@ -314,7 +332,7 @@ function selectBestDeterministic({
   const budget = Number(preferences?.daily_budget || 0);
 
   const scored = eligible.map((item) => {
-    const pricing = calculatePricing(item);
+    const pricing = calculatePricing(item, { campusBatch });
     let score = Number(item.restaurant_rating || 4.0) * 10;
 
     if (preferredCuisines.has(String(item.cuisine || '').toLowerCase())) {
@@ -394,6 +412,7 @@ export async function recommendMealForUser({
   recentFoodIds = [],
   recentRestaurantIds = [],
   excludeFoodIds = [],
+  campusBatch = false,
   geminiClientOverride,
   geminiTimeoutMs = env.gemini.timeoutMs,
 }) {
@@ -402,6 +421,7 @@ export async function recommendMealForUser({
     preferences,
     mealType,
     excludeFoodIds,
+    campusBatch,
   });
 
   if (eligible.length === 0) {
@@ -433,7 +453,7 @@ export async function recommendMealForUser({
       const likedSet = new Set(preferences?.liked_food_ids || []);
 
       const compactCatalogue = eligible.map((item) => {
-        const pricing = calculatePricing(item);
+        const pricing = calculatePricing(item, { campusBatch });
         return {
           food_item_id: item.id,
           name: item.name,
@@ -480,6 +500,7 @@ ${JSON.stringify(compactCatalogue, null, 2)}`;
           preferences,
           mealType,
           excludeFoodIds,
+          campusBatch,
         });
 
         if (check.valid) {
@@ -524,6 +545,7 @@ ${JSON.stringify(compactCatalogue, null, 2)}`;
     mealType,
     recentFoodIds,
     recentRestaurantIds,
+    campusBatch,
   });
 
   return {

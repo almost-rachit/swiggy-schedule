@@ -12,6 +12,12 @@ router.use(requireAuth);
 
 const VALID_DIETARY_TYPES = ['veg', 'non_veg', 'eggetarian', 'vegan', 'any'];
 const VALID_SPICE_LEVELS = ['mild', 'medium', 'spicy'];
+const VALID_NUTRITION_FOCUSES = ['balanced', 'high_protein', 'light', 'comfort'];
+
+function normalizeDietaryInput(value) {
+  if (value === 'egg') return 'eggetarian';
+  return value;
+}
 
 router.get('/', async (req, res, next) => {
   try {
@@ -28,17 +34,21 @@ router.put('/', async (req, res, next) => {
   try {
     const {
       dietary_type,
+      dietary_preference,
       spice_level,
+      nutrition_focus,
       preferred_cuisines,
       disliked_items,
       liked_food_ids,
       disliked_food_ids,
       daily_budget,
+      max_budget,
       meal_type,
       variety_preference,
     } = req.body || {};
 
-    if (!VALID_DIETARY_TYPES.includes(dietary_type)) {
+    const resolvedDiet = normalizeDietaryInput(dietary_type ?? dietary_preference);
+    if (!VALID_DIETARY_TYPES.includes(resolvedDiet)) {
       throw new ValidationError(
         "dietary_type must be 'veg', 'non_veg', 'eggetarian', 'vegan', or 'any'"
       );
@@ -46,11 +56,17 @@ router.put('/', async (req, res, next) => {
     if (spice_level !== undefined && !VALID_SPICE_LEVELS.includes(spice_level)) {
       throw new ValidationError("spice_level must be 'mild', 'medium', or 'spicy'");
     }
-    const budgetNum = Number(daily_budget);
+    if (nutrition_focus !== undefined && !VALID_NUTRITION_FOCUSES.includes(nutrition_focus)) {
+      throw new ValidationError(
+        "nutrition_focus must be 'balanced', 'high_protein', 'light', or 'comfort'"
+      );
+    }
+    const rawBudget = daily_budget !== undefined ? daily_budget : max_budget;
+    const budgetNum = Number(rawBudget);
     if (
-      daily_budget === '' ||
-      daily_budget === null ||
-      typeof daily_budget === 'boolean' ||
+      rawBudget === '' ||
+      rawBudget === null ||
+      typeof rawBudget === 'boolean' ||
       !Number.isFinite(budgetNum) ||
       budgetNum < 50
     ) {
@@ -75,8 +91,9 @@ router.put('/', async (req, res, next) => {
     const preferences = await scheduleStore.upsertFoodPreferences(
       req.user.id,
       {
-        dietary_type,
+        dietary_type: resolvedDiet,
         spice_level: spice_level || existing.spice_level || 'medium',
+        nutrition_focus: nutrition_focus || existing.nutrition_focus || 'balanced',
         preferred_cuisines: sanitizeStringArray(preferred_cuisines, {
           maxItems: 20,
           maxItemLength: 40,

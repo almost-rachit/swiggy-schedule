@@ -1,17 +1,105 @@
-import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Clock, RefreshCw, Search, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  Search,
+  Sparkles,
+  Star,
+} from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
 import { PLATFORM_FEE } from '../utils/constants.js';
+import {
+  fetchDishAlternativesApi,
+  fetchPersonalizedRecommendationsApi,
+} from '../services/aiService.js';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback.jsx';
 import Button from '../components/ui/Button.jsx';
 import { Card } from '../components/ui/Card.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
 import DishPhoto from '../components/ui/DishPhoto.jsx';
 import FoodTypeBadge from '../components/ui/FoodTypeBadge.jsx';
+import MacroChips from '../components/ui/MacroChips.jsx';
+
+function UnavailableAlternativesTray({ dish, onPickAlternative }) {
+  const [alternatives, setAlternatives] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    fetchDishAlternativesApi({ dishId: dish.id, limit: 3 })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.alternatives)) {
+          setAlternatives(res.alternatives);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAlternatives([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dish.id]);
+
+  return (
+    <div className="mt-4 rounded-xl border border-savor-warningBorder bg-savor-warningBg/60 p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <span className="text-xs font-bold text-savor-warningFg">Try instead</span>
+        {loading && (
+          <span className="text-xs text-savor-secondary">Finding matches...</span>
+        )}
+      </div>
+
+      {!loading && alternatives.length === 0 ? (
+        <p className="text-xs text-savor-secondary">
+          No close substitutes right now.
+        </p>
+      ) : (
+        <div className="space-y-2">
+          {alternatives.map((alt) => {
+            const reason = Array.isArray(alt.reason_tags) ? alt.reason_tags[0] : null;
+            return (
+              <div
+                key={alt.id}
+                className="flex items-center gap-2.5 rounded-lg border border-savor-border bg-savor-surface p-2"
+              >
+                <DishPhoto dish={alt} className="h-10 w-10 shrink-0 rounded-lg" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1">
+                    <FoodTypeBadge dish={alt} />
+                    <span className="truncate text-xs font-bold text-savor-fg">
+                      {alt.name}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-savor-secondary tabular-nums">
+                    {reason ? `${reason} · ` : ''}₹{alt.total_payable}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() => onPickAlternative(alt)}
+                  className="shrink-0 px-2.5"
+                >
+                  Pick this
+                </Button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export default function FixedFoodPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const {
     catalogueItems,
     catalogueLoading,
@@ -19,16 +107,56 @@ export default function FixedFoodPage() {
     refreshCatalogue,
     selectedFixedFoodId,
     setSelectedFixedFoodId,
+    aiPreferences,
   } = useMealPlanner();
 
   const [query, setQuery] = useState('');
-  const [dietFilter, setDietFilter] = useState('all');
+  const [dietFilter, setDietFilter] = useState(() =>
+    searchParams.get('filter') === 'picked' ? 'picked' : 'all'
+  );
   const [onlyUnder150, setOnlyUnder150] = useState(false);
+  const [pickedIds, setPickedIds] = useState([]);
+  const [pickedMetaById, setPickedMetaById] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPersonalizedRecommendationsApi({ limit: 8 })
+      .then((res) => {
+        if (cancelled) return;
+        const recs = Array.isArray(res?.recommendations) ? res.recommendations : [];
+        setPickedIds(recs.map((r) => r.id));
+        const map = {};
+        recs.forEach((r) => {
+          map[r.id] = r;
+        });
+        setPickedMetaById(map);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPickedIds([]);
+          setPickedMetaById({});
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    aiPreferences.dietaryType,
+    aiPreferences.spiceLevel,
+    aiPreferences.nutritionFocus,
+    aiPreferences.dailyBudget,
+  ]);
 
   const filtered = useMemo(() => {
-    return catalogueItems.filter((item) => {
-      if (dietFilter === 'veg' && item.dietaryType !== 'veg') return false;
-      if (dietFilter === 'non_veg' && item.dietaryType !== 'non_veg') return false;
+    let list = catalogueItems.filter((item) => {
+      if (dietFilter === 'picked') {
+        if (pickedIds.length > 0 && !pickedIds.includes(item.id)) return false;
+        if (!item.available) return false;
+      } else if (dietFilter === 'veg' && item.dietaryType !== 'veg') {
+        return false;
+      } else if (dietFilter === 'non_veg' && item.dietaryType !== 'non_veg') {
+        return false;
+      }
       if (onlyUnder150 && item.totalPayable > 150) return false;
       if (query.trim()) {
         const q = query.toLowerCase();
@@ -40,10 +168,18 @@ export default function FixedFoodPage() {
       }
       return true;
     });
-  }, [catalogueItems, dietFilter, onlyUnder150, query]);
+
+    if (dietFilter === 'picked' && pickedIds.length > 0) {
+      const rank = new Map(pickedIds.map((id, idx) => [id, idx]));
+      list = [...list].sort(
+        (a, b) => (rank.get(a.id) ?? 99) - (rank.get(b.id) ?? 99)
+      );
+    }
+    return list;
+  }, [catalogueItems, dietFilter, onlyUnder150, query, pickedIds]);
 
   function handleSelectDish(item) {
-    if (!item.available) return;
+    if (item.available === false) return;
     setSelectedFixedFoodId(item.id);
     navigate(`/create-schedule?dish=${encodeURIComponent(item.id)}`);
   }
@@ -54,7 +190,7 @@ export default function FixedFoodPage() {
         <div>
           <h1 className="savor-page-title">Menu</h1>
           <p className="mt-1 text-sm text-savor-secondary tabular-nums">
-            Pick a favorite to repeat on your schedule — all prices include delivery.
+            Pick a favorite to repeat on your schedule. All prices include delivery.
           </p>
         </div>
         <Button
@@ -94,22 +230,28 @@ export default function FixedFoodPage() {
         <div className="flex flex-wrap items-center gap-2">
           {[
             { id: 'all', label: 'All' },
+            { id: 'picked', label: 'Picked for you', icon: Sparkles },
             { id: 'veg', label: 'Pure Veg' },
             { id: 'non_veg', label: 'Non-Veg' },
-          ].map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setDietFilter(tab.id)}
-              className={`rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
-                dietFilter === tab.id
-                  ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
-                  : 'border-transparent bg-savor-mutedBg text-savor-secondary hover:text-savor-fg'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+          ].map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={dietFilter === tab.id}
+                onClick={() => setDietFilter(tab.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                  dietFilter === tab.id
+                    ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                    : 'border-transparent bg-savor-mutedBg text-savor-secondary hover:text-savor-fg'
+                }`}
+              >
+                {Icon && <Icon className="h-3.5 w-3.5" aria-hidden="true" />}
+                {tab.label}
+              </button>
+            );
+          })}
 
           <button
             type="button"
@@ -149,6 +291,12 @@ export default function FixedFoodPage() {
         <div className="grid gap-5 sm:grid-cols-2">
           {filtered.map((item) => {
             const isSelected = selectedFixedFoodId === item.id;
+            const pickMeta = pickedMetaById[item.id];
+            const topReason =
+              dietFilter === 'picked' && Array.isArray(pickMeta?.reason_tags)
+                ? pickMeta.reason_tags[0]
+                : null;
+
             return (
               <Card
                 key={item.id}
@@ -156,7 +304,7 @@ export default function FixedFoodPage() {
                 interactive={item.available}
                 className={`group flex flex-col overflow-hidden ${
                   !item.available
-                    ? 'bg-savor-subtle opacity-75'
+                    ? 'border-savor-warningBorder/70 bg-savor-subtle'
                     : isSelected
                     ? 'border-savor-softBorder ring-2 ring-savor-softBorder/50'
                     : ''
@@ -164,7 +312,9 @@ export default function FixedFoodPage() {
               >
                 <DishPhoto
                   dish={item}
-                  className="aspect-[16/10] w-full rounded-none"
+                  className={`aspect-[16/10] w-full rounded-none ${
+                    !item.available ? 'opacity-60 grayscale-[35%]' : ''
+                  }`}
                 >
                   <div className="absolute left-3 top-3 flex items-center gap-1.5">
                     <span className="inline-flex items-center gap-1.5 rounded-full border border-savor-border bg-savor-surface px-2.5 py-1 text-xs font-semibold text-savor-fg shadow-sm">
@@ -176,7 +326,13 @@ export default function FixedFoodPage() {
                   {!item.available ? (
                     <div className="absolute right-3 top-3">
                       <Badge tone="warning" className="shadow-sm">
-                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Sold out
+                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Currently unavailable
+                      </Badge>
+                    </div>
+                  ) : topReason ? (
+                    <div className="absolute right-3 top-3">
+                      <Badge tone="primary" className="shadow-sm">
+                        {topReason}
                       </Badge>
                     </div>
                   ) : isSelected ? (
@@ -214,7 +370,22 @@ export default function FixedFoodPage() {
                         <Clock className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
                         {item.etaMinutes} mins
                       </span>
+                      {Number(item.approxProteinGrams) > 0 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span>{item.approxProteinGrams}g protein</span>
+                        </>
+                      )}
                     </div>
+
+                    <MacroChips dish={item} compact className="mt-2" />
+
+                    {!item.available && (
+                      <UnavailableAlternativesTray
+                        dish={item}
+                        onPickAlternative={(alt) => handleSelectDish({ ...alt, available: true })}
+                      />
+                    )}
                   </div>
 
                   <div className="mt-4 flex items-center justify-between gap-3 border-t border-savor-border pt-3.5">
@@ -232,7 +403,7 @@ export default function FixedFoodPage() {
                       disabled={!item.available}
                       onClick={() => handleSelectDish(item)}
                     >
-                      {!item.available ? 'Sold out' : 'Schedule this'}
+                      {!item.available ? 'Unavailable' : 'Schedule this'}
                     </Button>
                   </div>
                 </div>

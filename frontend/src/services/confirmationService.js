@@ -44,3 +44,21 @@ export async function regenerateOccurrenceApi(id, preferredFoodItemId = null) {
 export async function fetchOrderHistoryApi() {
   return apiRequest('/orders/history');
 }
+
+export async function confirmAllOccurrencesApi(occurrenceIds = null) {
+  return apiRequest('/confirmations/confirm-all', {
+    method: 'POST',
+    body: JSON.stringify(
+      Array.isArray(occurrenceIds) && occurrenceIds.length > 0
+        ? { occurrenceIds }
+        : {}
+    ),
+  });
+}
+
+export async function rescheduleOccurrenceApi(occurrenceId, { date, time, meal_type } = {}) {
+  return apiRequest(`/occurrences/${occurrenceId}/reschedule`, {
+    method: 'PATCH',
+    body: JSON.stringify({ date, time, meal_type }),
+  });
+}

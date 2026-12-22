@@ -1,20 +1,23 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Check, Sparkles, X } from 'lucide-react';
 import Modal, { ModalCloseButton } from './ui/Modal.jsx';
 import DishPhoto from './ui/DishPhoto.jsx';
 import FoodTypeBadge from './ui/FoodTypeBadge.jsx';
 import Button from './ui/Button.jsx';
 import { Badge } from './ui/Badge.jsx';
+import { fetchDishAlternativesApi } from '../services/aiService.js';
 
 /**
  * Photo-first visual dish picker shown when tapping "Swap dish".
- * Lets users browse real photos & prices or tap "Surprise me" for an AI pick.
+ * Uses /api/recommendations/alternatives to rank swaps by past orders,
+ * budget, spice level, diet, and nutrition focus.
  */
 export default function SwapDishModal({
   open = false,
   onClose,
   currentDish = null,
   catalogueItems = [],
+  mealType = null,
   budgetCap = null,
   dietaryType = 'any',
   busy = false,
@@ -22,8 +25,48 @@ export default function SwapDishModal({
   onSurpriseMe,
 }) {
   const effectiveCap = budgetCap && Number(budgetCap) > 0 ? Number(budgetCap) : null;
+  const [rankedAlts, setRankedAlts] = useState(null);
+  const [loadingRanked, setLoadingRanked] = useState(false);
+
+  useEffect(() => {
+    if (!open || !currentDish?.id) {
+      setRankedAlts(null);
+      return;
+    }
+    let cancelled = false;
+    setLoadingRanked(true);
+    fetchDishAlternativesApi({
+      dishId: currentDish.id,
+      mealType: mealType || undefined,
+      limit: 6,
+    })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.alternatives)) {
+          setRankedAlts(res.alternatives);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRankedAlts(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRanked(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, currentDish?.id, mealType]);
 
   const alternatives = useMemo(() => {
+    if (Array.isArray(rankedAlts) && rankedAlts.length > 0) {
+      return rankedAlts.map((alt) => ({
+        ...alt,
+        restaurantName: alt.restaurant_name,
+        dietaryType: alt.dietary_type,
+        totalPayable: Number(alt.total_payable ?? alt.price ?? 0),
+        reasonTag: Array.isArray(alt.reason_tags) ? alt.reason_tags[0] : null,
+      }));
+    }
+
     const currentId = currentDish?.id || null;
     const filtered = (catalogueItems || []).filter((item) => {
       if (!item.available) return false;
@@ -31,35 +74,42 @@ export default function SwapDishModal({
       return true;
     });
 
-    // Prioritize diet-matching and within-budget dishes first
-    return filtered.sort((a, b) => {
-      const aDietOk =
-        dietaryType === 'any' ||
-        (dietaryType === 'veg'
-          ? a.dietaryType === 'veg'
-          : dietaryType === 'vegan'
-          ? Boolean(a.is_vegan)
-          : dietaryType === 'eggetarian'
-          ? a.dietaryType === 'veg' || Boolean(a.contains_egg)
-          : true);
-      const bDietOk =
-        dietaryType === 'any' ||
-        (dietaryType === 'veg'
-          ? b.dietaryType === 'veg'
-          : dietaryType === 'vegan'
-          ? Boolean(b.is_vegan)
-          : dietaryType === 'eggetarian'
-          ? b.dietaryType === 'veg' || Boolean(b.contains_egg)
-          : true);
-      const aBudgetOk = effectiveCap === null || a.totalPayable <= effectiveCap;
-      const bBudgetOk = effectiveCap === null || b.totalPayable <= effectiveCap;
+    return filtered
+      .sort((a, b) => {
+        const aDietOk =
+          dietaryType === 'any' ||
+          (dietaryType === 'veg'
+            ? a.dietaryType === 'veg'
+            : dietaryType === 'vegan'
+            ? Boolean(a.is_vegan)
+            : dietaryType === 'eggetarian'
+            ? a.dietaryType === 'veg' || Boolean(a.contains_egg)
+            : true);
+        const bDietOk =
+          dietaryType === 'any' ||
+          (dietaryType === 'veg'
+            ? b.dietaryType === 'veg'
+            : dietaryType === 'vegan'
+            ? Boolean(b.is_vegan)
+            : dietaryType === 'eggetarian'
+            ? b.dietaryType === 'veg' || Boolean(b.contains_egg)
+            : true);
+        const aBudgetOk = effectiveCap === null || a.totalPayable <= effectiveCap;
+        const bBudgetOk = effectiveCap === null || b.totalPayable <= effectiveCap;
 
-      const aScore = (aDietOk ? 2 : 0) + (aBudgetOk ? 1 : 0);
-      const bScore = (bDietOk ? 2 : 0) + (bBudgetOk ? 1 : 0);
-      if (bScore !== aScore) return bScore - aScore;
-      return a.totalPayable - b.totalPayable;
-    });
-  }, [catalogueItems, currentDish, dietaryType, effectiveCap]);
+        const aScore = (aDietOk ? 2 : 0) + (aBudgetOk ? 1 : 0);
+        const bScore = (bDietOk ? 2 : 0) + (bBudgetOk ? 1 : 0);
+        if (bScore !== aScore) return bScore - aScore;
+        return a.totalPayable - b.totalPayable;
+      })
+      .map((item) => ({
+        ...item,
+        reasonTag:
+          currentDish?.cuisine && item.cuisine === currentDish.cuisine
+            ? 'Same cuisine'
+            : null,
+      }));
+  }, [rankedAlts, catalogueItems, currentDish, dietaryType, effectiveCap]);
 
   return (
     <Modal
@@ -107,7 +157,11 @@ export default function SwapDishModal({
 
       {/* Photo Grid of Alternative Dishes */}
       <div className="mt-4 max-h-[54vh] space-y-2.5 overflow-y-auto pr-1">
-        {alternatives.length === 0 ? (
+        {loadingRanked && alternatives.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-savor-borderStrong bg-savor-subtle p-6 text-center text-xs text-savor-secondary">
+            Finding smart matches for your taste...
+          </div>
+        ) : alternatives.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-savor-borderStrong bg-savor-subtle p-6 text-center text-xs text-savor-secondary">
             No other dishes are available right now.
           </div>
@@ -123,10 +177,7 @@ export default function SwapDishModal({
                     : 'border-savor-border bg-savor-surface hover:border-savor-softBorder hover:bg-savor-subtle'
                 }`}
               >
-                <DishPhoto
-                  dish={dish}
-                  className="h-16 w-16 rounded-xl"
-                />
+                <DishPhoto dish={dish} className="h-16 w-16 rounded-xl" />
 
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -140,9 +191,9 @@ export default function SwapDishModal({
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-2 text-xs tabular-nums">
                     <span className="font-bold text-savor-fg">₹{dish.totalPayable}</span>
-                    {dish.spice_level && (
-                      <span className="capitalize text-savor-muted">
-                        {dish.spice_level} spice
+                    {dish.reasonTag && !overBudget && (
+                      <span className="rounded-full bg-savor-softBg px-2 py-0.5 text-xs font-semibold text-savor-softFg">
+                        {dish.reasonTag}
                       </span>
                     )}
                     {overBudget && (

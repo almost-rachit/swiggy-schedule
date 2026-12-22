@@ -62,29 +62,84 @@ export default function BillDetailsToggle({
         )}
       </div>
 
-      {hasBreakdown && open && (
-        <dl
-          id={panelId}
-          className="mt-2 grid min-w-[180px] gap-1 rounded-xl border border-savor-border bg-savor-subtle px-3 py-2 text-left text-xs text-savor-secondary"
-        >
-          <div className="flex items-center justify-between gap-4">
-            <dt>Dish</dt>
-            <dd className="font-semibold text-savor-fg">₹{pricing.item_price}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <dt>Delivery</dt>
-            <dd className="font-semibold text-savor-fg">₹{pricing.delivery_fee}</dd>
-          </div>
-          <div className="flex items-center justify-between gap-4">
-            <dt>Platform fee</dt>
-            <dd className="font-semibold text-savor-fg">₹{pricing.platform_fee}</dd>
-          </div>
-          <div className="mt-0.5 flex items-center justify-between gap-4 border-t border-savor-border pt-1 font-bold text-savor-fg">
-            <dt>Total</dt>
-            <dd>₹{total}</dd>
-          </div>
-        </dl>
-      )}
+      {hasBreakdown && open && (() => {
+        const itemPrice = Number(pricing.item_price ?? 0);
+        const deliveryFee = Number(pricing.delivery_fee ?? 0);
+        const originalDeliveryFee = Number(pricing.original_delivery_fee ?? (pricing.campus_batch ? 15 : deliveryFee));
+        const platformFee = Number(pricing.platform_fee ?? 0);
+        const explicitDiscount = Number(pricing.discount ?? pricing.student_rewards_savings ?? 0);
+        const batchSavings = pricing.campus_batch
+          ? Math.max(0, originalDeliveryFee - deliveryFee)
+          : 0;
+        const totalSavings = Math.max(explicitDiscount, batchSavings);
+        const individualTotal = pricing.campus_batch
+          ? total + batchSavings
+          : itemPrice + originalDeliveryFee + platformFee;
+
+        return (
+          <dl
+            id={panelId}
+            className="mt-2 grid min-w-[220px] gap-1.5 rounded-xl border border-savor-border bg-savor-subtle px-3 py-2.5 text-left text-xs text-savor-secondary"
+          >
+            <div className="flex items-center justify-between gap-4">
+              <dt>Food price</dt>
+              <dd className="font-semibold text-savor-fg">₹{itemPrice}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="flex items-center gap-1.5">
+                <span>Delivery charge</span>
+                {pricing.campus_batch && (
+                  <span className="rounded-full bg-savor-successBg px-1.5 py-0.5 text-[10px] font-semibold text-savor-successFg">
+                    Batch ₹0
+                  </span>
+                )}
+              </dt>
+              <dd
+                className={`font-semibold ${
+                  pricing.campus_batch ? 'text-savor-successFg' : 'text-savor-fg'
+                }`}
+              >
+                {pricing.campus_batch ? (
+                  <span>
+                    {originalDeliveryFee > 0 ? (
+                      <span className="mr-1 text-savor-muted line-through">
+                        ₹{originalDeliveryFee}
+                      </span>
+                    ) : null}
+                    ₹0
+                  </span>
+                ) : (
+                  `₹${deliveryFee}`
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt>Platform fee</dt>
+              <dd className="font-semibold text-savor-fg">₹{platformFee}</dd>
+            </div>
+            {totalSavings > 0 && (
+              <div className="flex items-center justify-between gap-4 text-savor-successFg">
+                <dt>Student Rewards discount</dt>
+                <dd className="font-semibold">-₹{totalSavings}</dd>
+              </div>
+            )}
+            <div className="mt-0.5 flex items-center justify-between gap-4 border-t border-savor-border pt-1.5 font-bold text-savor-fg">
+              <dt>Final payable</dt>
+              <dd>₹{total}</dd>
+            </div>
+            {pricing.campus_batch && batchSavings > 0 && (
+              <div className="mt-1 rounded-lg bg-savor-successBg px-2.5 py-1.5 text-[11px] leading-snug text-savor-successFg">
+                <div className="font-semibold tabular-nums">
+                  Individual: ₹{individualTotal} vs Batch: ₹{total} (Save ₹{batchSavings})
+                </div>
+                <p className="mt-0.5 opacity-90">
+                  Student Rewards waives delivery when riders drop batched meals at your hostel gate.
+                </p>
+              </div>
+            )}
+          </dl>
+        );
+      })()}
     </div>
   );
 }

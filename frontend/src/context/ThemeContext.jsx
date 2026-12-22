@@ -1,11 +1,15 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 const THEME_STORAGE_KEY = 'savor_theme';
+const TEXT_SIZE_STORAGE_KEY = 'savor_text_size';
+const VALID_TEXT_SIZES = ['normal', 'large', 'xl'];
 
 const ThemeContext = createContext({
   theme: 'light',
   setTheme: () => {},
   toggleTheme: () => 'light',
+  textSize: 'normal',
+  setTextSize: () => {},
 });
 
 function readInitialTheme() {
@@ -19,8 +23,20 @@ function readInitialTheme() {
   return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
 }
 
+function readInitialTextSize() {
+  if (typeof window === 'undefined') return 'normal';
+  try {
+    const saved = window.localStorage.getItem(TEXT_SIZE_STORAGE_KEY);
+    if (VALID_TEXT_SIZES.includes(saved)) return saved;
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'normal';
+}
+
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(readInitialTheme);
+  const [textSize, setTextSizeState] = useState(readInitialTextSize);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -36,8 +52,26 @@ export function ThemeProvider({ children }) {
     }
   }, [theme]);
 
+  useEffect(() => {
+    const root = document.documentElement;
+    if (textSize === 'normal') {
+      root.removeAttribute('data-text-size');
+    } else {
+      root.setAttribute('data-text-size', textSize);
+    }
+    try {
+      window.localStorage.setItem(TEXT_SIZE_STORAGE_KEY, textSize);
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [textSize]);
+
   const setTheme = useCallback((next) => {
     setThemeState(next === 'dark' ? 'dark' : 'light');
+  }, []);
+
+  const setTextSize = useCallback((next) => {
+    setTextSizeState(VALID_TEXT_SIZES.includes(next) ? next : 'normal');
   }, []);
 
   const toggleTheme = useCallback(() => {
@@ -50,7 +84,7 @@ export function ThemeProvider({ children }) {
   }, []);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, setTheme, toggleTheme, textSize, setTextSize }}>
       {children}
     </ThemeContext.Provider>
   );

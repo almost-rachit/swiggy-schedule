@@ -127,3 +127,44 @@ export async function requireAuth(req, res, next) {
     });
   }
 }
+
+/**
+ * Optional auth middleware for public-or-authenticated routes (e.g. /api/catalogue).
+ * Attaches req.user and req.dbClient when a valid Bearer token is provided;
+ * silently continues without req.user for unauthenticated requests.
+ */
+export async function optionalAuth(req, _res, next) {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ')
+      ? authHeader.slice(7).trim()
+      : '';
+    if (!token) return next();
+
+    if (env.isDemoMode) {
+      const payload = verifyDemoToken(token);
+      if (!payload) return next();
+      const profile = await scheduleStore.getProfileById(payload.sub);
+      if (!profile) return next();
+      req.user = { id: profile.id, email: profile.email, name: profile.name };
+      req.accessToken = token;
+      req.dbClient = null;
+      return next();
+    }
+
+    const anonClient = getSupabaseAnonClient();
+    const { data, error } = await anonClient.auth.getUser(token);
+    if (!error && data?.user) {
+      req.user = {
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.user_metadata?.name || data.user.email?.split('@')[0] || 'User',
+      };
+      req.accessToken = token;
+      req.dbClient = getSupabaseUserClient(token);
+    }
+  } catch {
+    // Public fallback on optional auth failure
+  }
+  return next();
+}

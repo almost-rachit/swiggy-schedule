@@ -28,7 +28,7 @@ const LOGO_CRUMB_OFFSETS = [
 /**
  * Permanently mounted scalloped bite circles per icon variant.
  * Keeping every <circle> mounted and transitioning `r` smoothly down to `0` ensures
- * EVERY regrow transition — including 75% -> 100% (stage 1 -> 0) — animates visibly.
+ * EVERY regrow transition (including 75% -> 100%, stage 1 -> 0) animates visibly.
  */
 const BITE_PROFILES = {
   carrot: {

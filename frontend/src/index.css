@@ -323,22 +323,22 @@
 
 @keyframes savor-backdrop-in {
   0% {
-    opacity: 0;
+    background-color: transparent;
   }
   100% {
-    opacity: 1;
+    background-color: var(--savor-overlay);
   }
 }
 
 .savor-backdrop-in {
   background-color: var(--savor-overlay);
-  animation: savor-backdrop-in 180ms ease-out both;
+  animation: savor-backdrop-in 160ms ease-out both;
 }
 
 @keyframes savor-modal-in {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0) scale(0.975);
+    opacity: 1;
+    transform: translate3d(0, 8px, 0) scale(0.985);
   }
   100% {
     opacity: 1;
@@ -347,7 +347,7 @@
 }
 
 .savor-modal-in {
-  animation: savor-modal-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: savor-modal-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes savor-popover-in {
@@ -708,4 +708,27 @@
   body {
     transition: none;
   }
+}
+
+@keyframes savor-deadline-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+
+.savor-deadline-urgent {
+  animation: savor-deadline-pulse 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .savor-deadline-urgent {
+    animation: none;
+  }
+}
+
+html[data-text-size='large'] {
+  font-size: 112.5%;
+}
+
+html[data-text-size='xl'] {
+  font-size: 120%;
 }

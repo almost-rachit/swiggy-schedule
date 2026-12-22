@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -13,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
 import SwapDishModal from '../components/SwapDishModal.jsx';
+import SwapMealTray from '../components/SwapMealTray.jsx';
 import ConfirmCelebration from '../components/ConfirmCelebration.jsx';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback.jsx';
 import {
@@ -40,6 +42,7 @@ export default function OrderConfirmationPage() {
     catalogueItems,
     aiPreferences,
     confirmOrder,
+    confirmAllOrders,
     skipOrder,
     unskipOrder,
     approveAlternative,
@@ -49,7 +52,9 @@ export default function OrderConfirmationPage() {
 
   const [activeTab, setActiveTab] = useState('needs_okay'); // 'needs_okay' | 'coming_up' | 'past'
   const [busyId, setBusyId] = useState(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [swapTargetOcc, setSwapTargetOcc] = useState(null);
+  const [inlineSwapId, setInlineSwapId] = useState('');
   const [swapping, setSwapping] = useState(false);
   const [feedbackId, setFeedbackId] = useState(null);
   const [actionError, setActionError] = useState('');
@@ -167,7 +172,7 @@ export default function OrderConfirmationPage() {
         <div>
           <h1 className="savor-page-title">Order Confirmations</h1>
           <p className="mt-1 text-sm text-savor-secondary">
-            Pick, swap, or skip — nothing orders until you say so.
+            Pick, swap, or skip. Nothing orders until you say so.
           </p>
         </div>
 
@@ -231,6 +236,81 @@ export default function OrderConfirmationPage() {
         </div>
       )}
 
+      {/* One-Tap Confirm All Action Bar (Inline on >= 768px, Portaled Sticky Above Bottom Nav on < 768px) */}
+      {activeTab === 'needs_okay' &&
+        !confirmationsLoading &&
+        groups.needsOkay.length >= 2 && (() => {
+          const totalAmount = groups.needsOkay.reduce(
+            (sum, item) =>
+              sum + Number(item.pricing?.total_payable ?? item.total_amount ?? 0),
+            0
+          );
+          const handleBulkConfirm = async () => {
+            setActionError('');
+            setBulkBusy(true);
+            try {
+              const ids = groups.needsOkay
+                .filter((i) => i.status === 'pending_confirmation')
+                .map((i) => i.id);
+              const res = await confirmAllOrders(ids);
+              if (res?.confirmedCount > 0) {
+                setCelebrationLabel(`${res.confirmedCount} confirmed!`);
+                setCelebrationKey((k) => k + 1);
+              }
+            } catch (err) {
+              setActionError(err.message || 'Could not confirm upcoming meals.');
+            } finally {
+              setBulkBusy(false);
+            }
+          };
+
+          return (
+            <>
+              {/* Desktop / Tablet Inline Bar */}
+              <div className="hidden items-center justify-between gap-3 rounded-2xl border border-savor-softBorder bg-savor-softBg px-4 py-3 md:flex">
+                <div className="text-sm font-semibold text-savor-fg tabular-nums">
+                  <span>{groups.needsOkay.length} meals</span>
+                  <span className="mx-1.5 text-savor-muted" aria-hidden="true">·</span>
+                  <span className="font-bold text-savor-softFg">₹{totalAmount}</span>
+                </div>
+                <Button
+                  size="sm"
+                  loading={bulkBusy}
+                  disabled={bulkBusy || Boolean(busyId)}
+                  onClick={handleBulkConfirm}
+                >
+                  Confirm all ({groups.needsOkay.length})
+                </Button>
+              </div>
+
+              {/* Mobile Fixed Sticky Bar Right Above 4-Tab Bottom Nav */}
+              {typeof document !== 'undefined' &&
+                createPortal(
+                  <div
+                    style={{ bottom: 'calc(66px + env(safe-area-inset-bottom))' }}
+                    className="fixed inset-x-3 z-30 flex items-center justify-between gap-3 rounded-2xl border border-savor-softBorder bg-savor-surface/95 px-4 py-2.5 shadow-savor-popover backdrop-blur-md md:hidden"
+                  >
+                    <div className="text-sm font-semibold text-savor-fg tabular-nums">
+                      <span>{groups.needsOkay.length} meals</span>
+                      <span className="mx-1.5 text-savor-muted" aria-hidden="true">·</span>
+                      <span className="font-bold text-savor-softFg">₹{totalAmount}</span>
+                    </div>
+                    <Button
+                      size="sm"
+                      loading={bulkBusy}
+                      disabled={bulkBusy || Boolean(busyId)}
+                      className="min-h-[44px] px-4"
+                      onClick={handleBulkConfirm}
+                    >
+                      Confirm all ({groups.needsOkay.length})
+                    </Button>
+                  </div>,
+                  document.body
+                )}
+            </>
+          );
+        })()}
+
       {confirmationsLoading ? (
         <LoadingState message="Checking your upcoming meals..." />
       ) : confirmationsError ? (
@@ -243,7 +323,7 @@ export default function OrderConfirmationPage() {
         <EmptyState
           title={
             activeTab === 'needs_okay'
-              ? 'All caught up — your upcoming meals are sorted.'
+              ? 'All caught up. Your upcoming meals are sorted.'
               : activeTab === 'coming_up'
               ? 'Nothing confirmed just yet'
               : 'No past or skipped meals yet'
@@ -322,6 +402,28 @@ export default function OrderConfirmationPage() {
                           />
                         )}
                         <StatusBadge status={item.status} />
+                        {isConfirmed && item.confirmed_via === 'auto' && (
+                          <span className="inline-flex items-center rounded-full border border-savor-successBorder bg-savor-successBg px-2 py-0.5 text-xs font-semibold text-savor-successFg">
+                            Auto-confirmed
+                          </span>
+                        )}
+                        {isPending && item.confirm_by_ist && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold tabular-nums ${
+                              item.deadline_urgency === 'urgent'
+                                ? 'savor-deadline-urgent border-savor-errorBorder bg-savor-errorBg text-savor-errorFg'
+                                : item.deadline_urgency === 'soon'
+                                ? 'border-savor-warningBorder bg-savor-warningBg text-savor-warningFg'
+                                : 'border-savor-border bg-savor-subtle text-savor-secondary'
+                            }`}
+                          >
+                            Confirm by {item.confirm_by_ist}
+                            {typeof item.minutes_until_deadline === 'number' &&
+                              item.minutes_until_deadline >= 0 &&
+                              item.minutes_until_deadline <= 180 &&
+                              ` · ${item.minutes_until_deadline}m left`}
+                          </span>
+                        )}
                       </div>
 
                       <BillDetailsToggle
@@ -343,6 +445,14 @@ export default function OrderConfirmationPage() {
                       <span className="font-semibold text-savor-fg">
                         {food?.restaurant_name || 'Partner Restaurant'}
                       </span>
+                      {item.campus_batch && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center rounded-full border border-savor-successBorder bg-savor-successBg px-2 py-0.5 text-[11px] font-semibold text-savor-successFg">
+                            Campus Batch · ₹0 delivery
+                          </span>
+                        </>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1">
                         <Clock3 className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
@@ -382,7 +492,7 @@ export default function OrderConfirmationPage() {
                         <DishPhoto dish={altFood} className="h-12 w-12 rounded-xl" />
                         <div className="min-w-0 flex-1">
                           <div className="text-xs font-bold text-savor-warningFg">
-                            Sold out — suggested swap
+                            Sold out · suggested swap
                           </div>
                           <div className="flex items-center gap-1.5 text-sm font-bold text-savor-fg">
                             <FoodTypeBadge dish={altFood} />
@@ -402,7 +512,21 @@ export default function OrderConfirmationPage() {
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-savor-border pt-3">
                     {/* Left: Swap & Like/Avoid */}
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {isPending && item.selection_mode === 'ai' && (
+                      {isPending && food?.id && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={Boolean(busyId) || swapping}
+                          onClick={() =>
+                            setInlineSwapId((prev) => (prev === item.id ? '' : item.id))
+                          }
+                          className="border-savor-softBorder bg-savor-surface text-savor-primary"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          {inlineSwapId === item.id ? 'Hide swaps' : 'Quick swap'}
+                        </Button>
+                      )}
+                      {item.selection_mode === 'ai' && isPending && !isFallback && (
                         <Button
                           variant="secondary"
                           size="sm"
@@ -531,6 +655,27 @@ export default function OrderConfirmationPage() {
                       )}
                     </div>
                   </div>
+                )}
+
+                {inlineSwapId === item.id && isPending && food?.id && (
+                  <SwapMealTray
+                    dishId={food.id}
+                    dishName={food.name}
+                    mealType={item.meal_type}
+                    busy={swapping}
+                    onClose={() => setInlineSwapId('')}
+                    onSwap={async (alt) => {
+                      setSwapping(true);
+                      try {
+                        await regenerateOccurrence(item.id, {
+                          preferredFoodItemId: alt.id,
+                        });
+                        setInlineSwapId('');
+                      } finally {
+                        setSwapping(false);
+                      }
+                    }}
+                  />
                 )}
               </Card>
             );

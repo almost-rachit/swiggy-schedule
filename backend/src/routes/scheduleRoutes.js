@@ -12,6 +12,7 @@ import {
   skipDateForSchedule,
   toggleAllSchedules,
   toggleSchedule,
+  toggleScheduleAutoConfirm,
   unskipDateForSchedule,
   updateSchedule,
 } from '../controllers/scheduleController.js';
@@ -27,6 +28,7 @@ router.put('/:id', updateSchedule);
 router.patch('/:id/pause', pauseSchedule);
 router.patch('/:id/resume', resumeSchedule);
 router.patch('/:id/toggle', toggleSchedule);
+router.patch('/:id/auto-confirm', toggleScheduleAutoConfirm);
 router.delete('/:id', deleteSchedule);
 router.get('/:id/occurrences', getScheduleOccurrences);
 router.post('/:id/generate', generateScheduleOccurrences);

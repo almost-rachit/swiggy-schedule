@@ -17,6 +17,7 @@ import {
   skipScheduleDateApi,
   toggleAllSchedulesApi,
   toggleScheduleApi,
+  toggleScheduleAutoConfirmApi,
   unskipScheduleDateApi,
   updateScheduleApi,
 } from '../services/scheduleService.js';
@@ -27,10 +28,12 @@ import {
 } from '../services/aiService.js';
 import {
   approveAlternativeApi,
+  confirmAllOccurrencesApi,
   confirmOccurrenceApi,
   fetchConfirmationsApi,
   fetchOrderHistoryApi,
   regenerateOccurrenceApi,
+  rescheduleOccurrenceApi,
   skipOccurrenceApi,
   unskipOccurrenceApi,
 } from '../services/confirmationService.js';
@@ -40,12 +43,14 @@ import {
   markAllNotificationsReadApi,
   markNotificationReadApi,
 } from '../services/automationService.js';
+import { fetchBudgetApi, saveBudgetApi } from '../services/budgetService.js';
 
 function mapPreferencesFromBackend(p = {}) {
   return {
     dailyBudget: Number(p.daily_budget ?? 150),
     dietaryType: p.dietary_type || 'veg',
     spiceLevel: p.spice_level || 'medium',
+    nutritionFocus: p.nutrition_focus || 'balanced',
     preferredCuisines: Array.isArray(p.preferred_cuisines) ? p.preferred_cuisines : [],
     dislikedItems: Array.isArray(p.disliked_items) ? p.disliked_items : [],
     likedFoodIds: Array.isArray(p.liked_food_ids) ? p.liked_food_ids : [],
@@ -84,6 +89,9 @@ function mapBackendSchedule(s) {
         : null,
     priceChanged: Boolean(s.price_changed),
     dishUnavailable: Boolean(s.dish_unavailable),
+    campusBatch: Boolean(s.campus_batch),
+    autoConfirm: Boolean(s.auto_confirm),
+    studentRewardsSavings: Number(s.student_rewards_savings || 0),
     skippedDates: Array.isArray(s.skipped_dates) ? s.skipped_dates : [],
     holidayWarnings: Array.isArray(s.holiday_warnings) ? s.holiday_warnings : [],
     upcomingOccurrences: Array.isArray(s.upcoming_occurrences)
@@ -111,6 +119,12 @@ function enrichCatalogueItem(item) {
     restaurantRating: Number(item.restaurant_rating ?? 4.2),
     etaMinutes: Number(item.eta_minutes ?? 25),
     cuisine: item.cuisine || 'Indian',
+    nutritionTags: Array.isArray(item.nutrition_tags) ? item.nutrition_tags : ['balanced'],
+    approxCalories: Number(item.approx_calories ?? 480),
+    approxProteinGrams: Number(item.approx_protein_grams ?? 14),
+    approxCarbsGrams: Number(item.approx_carbs_grams ?? 58),
+    approxFatGrams: Number(item.approx_fat_grams ?? 14),
+    spiceLevel: item.spice_level || 'medium',
   };
 }
 
@@ -128,6 +142,7 @@ export function MealPlannerProvider({ children }) {
   const [aiPreferences, setAiPreferences] = useState(DEFAULT_AI_PREFERENCES);
   const [preferencesLoading, setPreferencesLoading] = useState(false);
   const [preferencesError, setPreferencesError] = useState('');
+  const [budgetSummary, setBudgetSummary] = useState(null);
 
   const [confirmations, setConfirmations] = useState([]);
   const [confirmationsLoading, setConfirmationsLoading] = useState(true);
@@ -252,6 +267,28 @@ export function MealPlannerProvider({ children }) {
     }
   }, []);
 
+  const refreshBudget = useCallback(async () => {
+    if (!user) return null;
+    try {
+      const data = await fetchBudgetApi();
+      setBudgetSummary(data);
+      return data;
+    } catch {
+      return null;
+    }
+  }, [user]);
+
+  const updateBudget = useCallback(
+    async (payload) => {
+      const data = await saveBudgetApi(payload);
+      setBudgetSummary(data);
+      await refreshNotifications();
+      showToast('Food budget saved!', 'success');
+      return data;
+    },
+    [refreshNotifications, showToast]
+  );
+
   const markNotificationRead = useCallback(async (notificationId) => {
     const res = await markNotificationReadApi(notificationId);
     setNotifications((prev) =>
@@ -372,6 +409,8 @@ export function MealPlannerProvider({ children }) {
       skipped_dates: Array.isArray(newSchedule.skippedDates)
         ? newSchedule.skippedDates
         : [],
+      campus_batch: Boolean(newSchedule.campusBatch),
+      auto_confirm: Boolean(newSchedule.auto_confirm ?? newSchedule.autoConfirm),
     });
 
     await Promise.all([refreshSchedules(), refreshConfirmations()]);
@@ -405,6 +444,14 @@ export function MealPlannerProvider({ children }) {
       skipped_dates: Array.isArray(updates.skippedDates)
         ? updates.skippedDates
         : undefined,
+      campus_batch:
+        updates.campusBatch !== undefined ? Boolean(updates.campusBatch) : undefined,
+      auto_confirm:
+        updates.auto_confirm !== undefined
+          ? Boolean(updates.auto_confirm)
+          : updates.autoConfirm !== undefined
+          ? Boolean(updates.autoConfirm)
+          : undefined,
     });
 
     await Promise.all([refreshSchedules(), refreshConfirmations()]);
@@ -419,6 +466,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       showToast(res.message || `Skipped ${dateStr}.`, 'info');
       return res;
@@ -435,6 +483,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       showToast(res.message || `Restored ${dateStr}.`, 'success');
       return res;
@@ -451,6 +500,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       showToast(res.message || 'Meal added back to your lineup.', 'success');
       return res;
@@ -477,6 +527,23 @@ export function MealPlannerProvider({ children }) {
     }
   }
 
+  async function toggleScheduleAutoConfirm(scheduleId, nextAutoConfirm) {
+    try {
+      const res = await toggleScheduleAutoConfirmApi(scheduleId, nextAutoConfirm);
+      await Promise.all([refreshSchedules(), refreshConfirmations()]);
+      showToast(
+        nextAutoConfirm
+          ? 'Auto-confirm enabled for this schedule.'
+          : 'Auto-confirm turned off.',
+        'info'
+      );
+      return res.schedule || res;
+    } catch (err) {
+      showToast(err.message || 'Could not update auto-confirm setting', 'error');
+      throw err;
+    }
+  }
+
   async function deleteSchedule(scheduleId) {
     const target = schedules.find((s) => s.id === scheduleId);
     try {
@@ -485,6 +552,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       if (target) {
         showToast(
@@ -503,6 +571,7 @@ export function MealPlannerProvider({ children }) {
       daily_budget: Number(nextPrefs.dailyBudget),
       dietary_type: nextPrefs.dietaryType,
       spice_level: nextPrefs.spiceLevel || 'medium',
+      nutrition_focus: nextPrefs.nutritionFocus || 'balanced',
       preferred_cuisines: nextPrefs.preferredCuisines,
       disliked_items: nextPrefs.dislikedItems,
       liked_food_ids: nextPrefs.likedFoodIds ?? aiPreferences.likedFoodIds,
@@ -530,7 +599,7 @@ export function MealPlannerProvider({ children }) {
     try {
       await toggleAllSchedulesApi(false);
       await Promise.all([refreshSchedules(), refreshConfirmations()]);
-      showToast('Meals paused — enjoying a break!', 'info');
+      showToast('Meals paused. Enjoying a break!', 'info');
     } catch (err) {
       showToast(err.message || 'Could not pause all schedules', 'error');
       throw err;
@@ -542,7 +611,7 @@ export function MealPlannerProvider({ children }) {
     try {
       await toggleAllSchedulesApi(true);
       await Promise.all([refreshSchedules(), refreshConfirmations()]);
-      showToast('Welcome back — your meal plans are active again!', 'success');
+      showToast('Welcome back! Your meal plans are active again.', 'success');
     } catch (err) {
       showToast(err.message || 'Could not resume all schedules', 'error');
       throw err;
@@ -556,6 +625,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       const dishName = res?.recommendation?.food_item?.name;
       showToast(
@@ -585,6 +655,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       showToast(
         res.message || 'Meal feedback saved.',
@@ -604,10 +675,11 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       if (res.status === 'unavailable') {
         showToast(
-          res.message || 'That dish sold out — check our quick swap suggestion.',
+          res.message || 'That dish sold out. Check our quick swap suggestion.',
           'warning'
         );
       } else {
@@ -626,6 +698,58 @@ export function MealPlannerProvider({ children }) {
     }
   }
 
+  async function confirmAllOrders(occurrenceIds = null) {
+    try {
+      const res = await confirmAllOccurrencesApi(occurrenceIds);
+      await Promise.all([
+        refreshSchedules(),
+        refreshConfirmations(),
+        refreshOrderHistory(),
+        refreshBudget(),
+      ]);
+      const count = Number(res.confirmedCount || 0);
+      const skippedCount = Array.isArray(res.skipped) ? res.skipped.length : 0;
+      if (count > 0 && skippedCount === 0) {
+        showToast(
+          `All ${count} upcoming meal${count === 1 ? '' : 's'} confirmed!`,
+          'success'
+        );
+      } else if (count > 0 && skippedCount > 0) {
+        showToast(
+          `Confirmed ${count} meal${count === 1 ? '' : 's'}. ${skippedCount} need${
+            skippedCount === 1 ? 's' : ''
+          } a quick check.`,
+          'warning'
+        );
+      } else {
+        showToast('No eligible meals were ready to confirm.', 'info');
+      }
+      return res;
+    } catch (err) {
+      showToast(err.message || 'Could not confirm upcoming meals', 'error');
+      throw err;
+    }
+  }
+
+  async function rescheduleOrder(occurrenceId, { date, time, mealType, dishName }) {
+    const res = await rescheduleOccurrenceApi(occurrenceId, {
+      date,
+      time,
+      meal_type: mealType,
+    });
+    if (Array.isArray(res?.confirmations)) {
+      setConfirmations(res.confirmations);
+    } else {
+      await refreshConfirmations();
+    }
+    await refreshSchedules();
+    showToast(
+      `Moved ${dishName || 'meal'} to ${date} · ${time}`,
+      'success'
+    );
+    return res;
+  }
+
   async function skipOrder(occurrenceId) {
     try {
       const res = await skipOccurrenceApi(occurrenceId);
@@ -633,8 +757,9 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
-      showToast("Skipped for today — we won't order this one.", 'info', {
+      showToast("Skipped for today. We won't order this one.", 'info', {
         label: 'Undo',
         onClick: () => unskipOrder(occurrenceId),
       });
@@ -652,6 +777,7 @@ export function MealPlannerProvider({ children }) {
         refreshSchedules(),
         refreshConfirmations(),
         refreshOrderHistory(),
+        refreshBudget(),
       ]);
       const dishName = res.history?.food_name_snapshot;
       showToast(
@@ -680,6 +806,9 @@ export function MealPlannerProvider({ children }) {
         schedulesError,
         refreshSchedules,
         aiPreferences,
+        budgetSummary,
+        refreshBudget,
+        updateBudget,
         preferencesLoading,
         preferencesError,
         refreshPreferences,
@@ -696,6 +825,7 @@ export function MealPlannerProvider({ children }) {
         createSchedule,
         updateSchedule,
         toggleScheduleActive,
+        toggleScheduleAutoConfirm,
         pauseAllSchedules,
         resumeAllSchedules,
         deleteSchedule,
@@ -703,6 +833,8 @@ export function MealPlannerProvider({ children }) {
         unskipDateForSchedule,
         updateAiPreferences,
         confirmOrder,
+        confirmAllOrders,
+        rescheduleOrder,
         skipOrder,
         unskipOrder,
         approveAlternative,

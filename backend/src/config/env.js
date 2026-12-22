@@ -28,6 +28,11 @@ const hasVapidKeys =
   !vapidPublicKey.includes('your-vapid') &&
   !vapidPrivateKey.includes('your-vapid');
 
+const mcpUrl = (process.env.SWIGGY_MCP_URL || '').trim();
+const mcpToken = (process.env.SWIGGY_MCP_TOKEN || '').trim();
+const mcpEnabled =
+  String(process.env.SWIGGY_MCP_ENABLED || '').toLowerCase() === 'true' && Boolean(mcpUrl);
+
 const DEFAULT_DEV_ORIGINS = [
   'http://localhost:5173',
   'http://127.0.0.1:5173',
@@ -72,5 +77,12 @@ export const env = {
     privateKey: hasVapidKeys ? vapidPrivateKey : '',
     subject: vapidSubject,
     configured: hasVapidKeys,
+  },
+  mcp: {
+    enabled: mcpEnabled,
+    url: mcpUrl,
+    token: mcpToken,
+    timeoutMs: Number(process.env.SWIGGY_MCP_TIMEOUT_MS || 5000),
+    mode: mcpEnabled ? 'live' : 'sandbox',
   },
 };

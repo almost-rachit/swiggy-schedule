@@ -34,11 +34,11 @@ const PREVIEW_DISHES = [
     id: '20000000-0000-4000-8000-000000000001',
     name: 'Paneer Rice Bowl',
     restaurant: 'Hostel Bowl Co.',
-    price: 135,
+    price: 120,
     mealType: 'lunch',
     when: 'Tomorrow · 1:00 PM',
     dietary_type: 'veg',
-    tag: 'North Indian',
+    tag: 'Campus Batch · ₹0 delivery',
     src: '/dishes/paneer-rice-bowl.jpg',
   },
   {
@@ -47,20 +47,20 @@ const PREVIEW_DISHES = [
     restaurant: 'Dakshin Express',
     price: 145,
     mealType: 'dinner',
-    when: 'Tomorrow · 8:30 PM',
+    when: 'Tomorrow · 9:15 PM',
     dietary_type: 'veg',
-    tag: 'Biryani',
+    tag: 'Student Rewards',
     src: '/dishes/chettinad-veg-biryani.jpg',
   },
   {
     id: '20000000-0000-4000-8000-000000000002',
     name: 'Rajma Chawal Bowl',
     restaurant: 'Hostel Bowl Co.',
-    price: 115,
+    price: 100,
     mealType: 'lunch',
     when: 'Wed · 1:00 PM',
     dietary_type: 'veg',
-    tag: 'North Indian',
+    tag: 'Campus Batch · ₹0 delivery',
     src: '/dishes/rajma-chawal-bowl.jpg',
   },
 ];
@@ -69,20 +69,20 @@ const STEPS = [
   {
     num: '01',
     icon: CalendarDays,
-    title: 'Pick your routine',
-    desc: 'Choose lunch or dinner days, repeat a favorite dish, or let smart picks rotate daily.',
+    title: 'Set your campus routine',
+    desc: 'Pick class-break lunches, hostel mess-skip days, or late-night study fuel with ₹0 Campus Batch delivery.',
   },
   {
     num: '02',
     icon: Bell,
-    title: 'Quick heads-up',
-    desc: 'We nudge you before ordering time. Nothing ever goes through without your explicit okay.',
+    title: 'Confirm in 1 tap before cutoff',
+    desc: 'We nudge you before ordering time so kitchens prep smoothly. Nothing orders without your yes.',
   },
   {
     num: '03',
     icon: Sparkles,
-    title: 'Swipe or tap to confirm',
-    desc: 'Confirm in one swipe, swap dishes with real photos, or pause anytime you want a break.',
+    title: 'Save with Student Rewards',
+    desc: 'Swipe to confirm or swap via Swiggy Food MCP, waive delivery fees in campus slots, and pause during breaks.',
   },
 ];
 
@@ -222,7 +222,7 @@ export default function WelcomePage({ onComplete = null }) {
           <div className="space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-savor-softBorder bg-savor-softBg px-3.5 py-1.5 text-xs font-semibold text-savor-softFg">
               <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Your daily meals, on autopilot</span>
+              <span>Built for college &amp; hostel life</span>
             </div>
 
             <h1 className="text-4xl font-extrabold leading-[1.08] tracking-tight text-savor-fg sm:text-5xl lg:text-[54px]">
@@ -231,7 +231,7 @@ export default function WelcomePage({ onComplete = null }) {
             </h1>
 
             <p className="max-w-lg text-base leading-relaxed text-savor-secondary sm:text-lg">
-              Set your weekdays once, get a gentle nudge before ordering, and confirm, swap, or skip in a single tap.
+              Schedule mess-skip lunches and late-night study meals with ₹0 Campus Batch delivery via Swiggy Student Rewards. Only ordered when you tap confirm.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -313,7 +313,7 @@ export default function WelcomePage({ onComplete = null }) {
                   <div className="flex items-center justify-between gap-2 rounded-2xl border border-savor-successBorder bg-savor-successBg px-4 py-3 text-xs font-semibold text-savor-successFg">
                     <span className="inline-flex items-center gap-1.5">
                       <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      Nice — that&apos;s how fast daily confirmation feels.
+                      Nice! That&apos;s how fast daily confirmation feels.
                     </span>
                     <button
                       type="button"
@@ -435,7 +435,7 @@ export default function WelcomePage({ onComplete = null }) {
               Ready to sort your meals?
             </h2>
             <p className="text-sm text-savor-secondary">
-              Jump straight into your meal lineup — nothing is ever ordered without your okay.
+              Jump straight into your meal lineup. Nothing is ever ordered without your okay.
             </p>
           </div>
           <Button size="lg" onClick={enterApp} className="shrink-0 px-6">
@@ -446,7 +446,7 @@ export default function WelcomePage({ onComplete = null }) {
       </main>
 
       <footer className="relative z-10 border-t border-savor-border bg-savor-surface/70 px-5 py-6 text-center text-xs text-savor-muted backdrop-blur-sm">
-        © 2026 Swiggy Autopilot · Demo mode — no real charges or stored payment credentials.
+        © 2026 Swiggy Schedule · Demo checkout (no real charges)
       </footer>
     </div>
   );

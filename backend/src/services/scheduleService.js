@@ -40,7 +40,10 @@ export class ValidationError extends Error {
   }
 }
 
-export function validateScheduleInput(payload, { partial = false, isCreate = false } = {}) {
+export function validateScheduleInput(
+  payload,
+  { partial = false, isCreate = false, referenceDate = new Date() } = {}
+) {
   if (!payload || typeof payload !== 'object') {
     throw new ValidationError('Request body must be a JSON object');
   }
@@ -106,7 +109,7 @@ export function validateScheduleInput(payload, { partial = false, isCreate = fal
       throw new ValidationError("start_date must be a valid YYYY-MM-DD date");
     }
     if (isCreate) {
-      const todayInTz = getLocalDatePartsInTimezone(new Date(), tz).dateStr;
+      const todayInTz = getLocalDatePartsInTimezone(referenceDate, tz).dateStr;
       if (payload.start_date < todayInTz) {
         throw new ValidationError(
           `start_date (${payload.start_date}) cannot be in the past for ${tz}`
@@ -197,7 +200,10 @@ export async function listUserSchedules(userId, { dbClient } = {}) {
   return schedules.map((s) => {
     const food = s.fixed_food_item_id ? foodById.get(s.fixed_food_item_id) || null : null;
     const occurrences = occsBySchedule.get(s.id) || [];
-    const currentDishPrice = food ? food.price + food.delivery_fee + PLATFORM_FEE : null;
+    const campusBatch = Boolean(s.campus_batch);
+    const autoConfirm = Boolean(s.auto_confirm);
+    const fixedPricing = food ? calculatePricing(food, { campusBatch }) : null;
+    const currentDishPrice = fixedPricing ? fixedPricing.total_payable : null;
     const savedDishPrice =
       s.saved_dish_price !== null && s.saved_dish_price !== undefined
         ? Number(s.saved_dish_price)
@@ -221,6 +227,9 @@ export async function listUserSchedules(userId, { dbClient } = {}) {
 
     return {
       ...s,
+      campus_batch: campusBatch,
+      auto_confirm: autoConfirm,
+      student_rewards_savings: fixedPricing?.student_rewards_savings || 0,
       fixed_food_item: food
         ? {
             ...food,
@@ -244,8 +253,10 @@ export async function createUserSchedule(
   payload,
   { dbClient, referenceDate = new Date() } = {}
 ) {
-  validateScheduleInput(payload, { partial: false, isCreate: true });
+  validateScheduleInput(payload, { partial: false, isCreate: true, referenceDate });
 
+  const campusBatch = Boolean(payload.campus_batch);
+  const autoConfirm = Boolean(payload.auto_confirm);
   let savedDishPrice = null;
   if (payload.selection_mode === 'fixed') {
     const food = await scheduleStore.getFoodItemById(payload.fixed_food_item_id);
@@ -263,7 +274,7 @@ export async function createUserSchedule(
         'DISH_UNAVAILABLE'
       );
     }
-    savedDishPrice = calculatePricing(food).total_payable;
+    savedDishPrice = calculatePricing(food, { campusBatch }).total_payable;
   }
 
   const title =
@@ -295,6 +306,7 @@ export async function createUserSchedule(
     skipped_dates: Array.isArray(payload.skipped_dates)
       ? Array.from(new Set(payload.skipped_dates)).slice(0, 120)
       : [],
+    campus_batch: campusBatch,
   };
 
   if (isActive) {
@@ -346,6 +358,14 @@ export async function updateUserSchedule(userId, scheduleId, updates, { dbClient
       updates.skipped_dates !== undefined
         ? updates.skipped_dates
         : existing.skipped_dates ?? [],
+    campus_batch:
+      updates.campus_batch !== undefined
+        ? Boolean(updates.campus_batch)
+        : Boolean(existing.campus_batch),
+    auto_confirm:
+      updates.auto_confirm !== undefined
+        ? Boolean(updates.auto_confirm)
+        : Boolean(existing.auto_confirm),
   };
   validateScheduleInput(merged, { partial: false, isCreate: false });
 
@@ -366,7 +386,9 @@ export async function updateUserSchedule(userId, scheduleId, updates, { dbClient
         'DISH_UNAVAILABLE'
       );
     }
-    savedDishPrice = calculatePricing(food).total_payable;
+    savedDishPrice = calculatePricing(food, {
+      campusBatch: Boolean(merged.campus_batch),
+    }).total_payable;
   }
 
   if (merged.active) {
@@ -410,6 +432,8 @@ export async function updateUserSchedule(userId, scheduleId, updates, { dbClient
           : null,
       saved_dish_price: savedDishPrice,
       skipped_dates: merged.skipped_dates,
+      campus_batch: Boolean(merged.campus_batch),
+      auto_confirm: Boolean(merged.auto_confirm),
     },
     { dbClient }
   );
@@ -664,11 +688,12 @@ export async function generateOccurrencesForSchedule(
   const baseDateStr = startDateStr || localNow.dateStr;
   const skippedSet = new Set(Array.isArray(schedule.skipped_dates) ? schedule.skipped_dates : []);
 
+  const campusBatch = Boolean(schedule.campus_batch);
   let fixedTotalAmount = 0;
   if (schedule.selection_mode === 'fixed' && schedule.fixed_food_item_id) {
     const fixedFood = await scheduleStore.getFoodItemById(schedule.fixed_food_item_id);
     if (fixedFood) {
-      fixedTotalAmount = calculatePricing(fixedFood).total_payable;
+      fixedTotalAmount = calculatePricing(fixedFood, { campusBatch }).total_payable;
     }
   }
 
@@ -743,6 +768,7 @@ export async function generateOccurrencesForSchedule(
         mealType: schedule.meal_type,
         recentFoodIds,
         recentRestaurantIds,
+        campusBatch,
         geminiClientOverride,
       });
       aiReasoning = Array.isArray(rec.reasons) ? rec.reasons : [];
@@ -780,6 +806,7 @@ export async function generateOccurrencesForSchedule(
       ai_explanation: aiExplanation,
       ai_reasoning: aiReasoning,
       ai_source: aiSource,
+      campus_batch: campusBatch,
       lifecycle_stage: foodItemId ? 'RECOMMENDATION_READY' : 'OCCURRENCE_GENERATED',
     });
 
@@ -848,6 +875,7 @@ export async function refreshPendingAiOccurrencesForUser(
       mealType: sched.meal_type || 'lunch',
       recentFoodIds,
       recentRestaurantIds,
+      campusBatch: Boolean(sched.campus_batch),
       geminiClientOverride,
     });
 

@@ -54,6 +54,30 @@ export default function NotificationPreferencesPage() {
   const [saving, setSaving] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [permissionState, setPermissionState] = useState(getBrowserPermissionState);
+  const [smartPrefs, setSmartPrefs] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('swiggy_smart_notif_prefs') || '{}');
+      return {
+        consolidate: saved.consolidate !== false,
+        prioritizeUrgent: saved.prioritizeUrgent !== false,
+        whatsapp: Boolean(saved.whatsapp),
+      };
+    } catch {
+      return { consolidate: true, prioritizeUrgent: true, whatsapp: false };
+    }
+  });
+
+  function updateSmartPref(key, value) {
+    setSmartPrefs((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        localStorage.setItem('swiggy_smart_notif_prefs', JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }
 
   async function loadPrefs() {
     setLoading(true);
@@ -380,6 +404,59 @@ export default function NotificationPreferencesPage() {
           )}
         </section>
 
+        {/* Smart Digest & Channel Management (#17) */}
+        <section className="space-y-3 border-t border-savor-border pt-5">
+          <div>
+            <h2 className="text-sm font-bold text-savor-fg">Smart digest &amp; channels</h2>
+            <p className="text-xs text-savor-secondary">
+              Reduce alert fatigue by grouping reminders and highlighting urgent cutoffs.
+            </p>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {[
+              {
+                key: 'consolidate',
+                label: 'Combine meal reminders',
+                desc: '1 digest instead of separate pings',
+              },
+              {
+                key: 'prioritizeUrgent',
+                label: 'Prioritize urgent cutoffs',
+                desc: 'Surface deadlines under 15 mins first',
+              },
+              {
+                key: 'whatsapp',
+                label: 'WhatsApp channel (preview)',
+                desc: 'Mirror deadline alerts to WhatsApp',
+              },
+            ].map((item) => {
+              const active = Boolean(smartPrefs[item.key]);
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="switch"
+                  aria-checked={active}
+                  onClick={() => updateSmartPref(item.key, !active)}
+                  className={`rounded-xl border p-3 text-left text-xs transition-colors ${
+                    active
+                      ? 'border-savor-softBorder bg-savor-softBg/60'
+                      : 'border-savor-border bg-savor-subtle hover:bg-savor-hover'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-bold text-savor-fg">
+                    <span>{item.label}</span>
+                    <span className={active ? 'text-savor-primary' : 'text-savor-muted'}>
+                      {active ? 'On' : 'Off'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-savor-secondary">{item.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
         <div className="flex justify-end gap-2 border-t border-savor-border pt-4">
           <Button type="submit" loading={saving}>
             {!saving && <Check className="h-4 w-4" aria-hidden="true" />}
@@ -410,8 +487,16 @@ export default function NotificationPreferencesPage() {
           ) : (
             <Moon className="h-3.5 w-3.5" aria-hidden="true" />
           )}
-          <span className="tabular-nums">v1.0</span>
+          <span className="tabular-nums">Appearance</span>
         </button>
+      </div>
+      <div className="flex justify-center pt-1 min-[761px]:hidden">
+        <Link
+          to="/under-the-hood"
+          className="text-xs font-medium text-savor-muted hover:text-savor-fg hover:underline"
+        >
+          Under the Hood
+        </Link>
       </div>
     </main>
   );

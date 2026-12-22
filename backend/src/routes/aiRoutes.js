@@ -3,6 +3,7 @@ import { scheduleStore } from '../db/scheduleStore.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import { recommendMealForUser } from '../services/aiRecommendationService.js';
 import { regenerateAiOccurrence } from '../services/confirmationService.js';
+import { swiggyMcpService } from '../services/swiggyMcpService.js';
 import {
   refreshPendingAiOccurrencesForUser,
   ValidationError,
@@ -15,7 +16,7 @@ router.post('/recommend', async (req, res, next) => {
   try {
     const userId = req.user.id;
     const [catalogue, storedPrefs, recentCtx] = await Promise.all([
-      scheduleStore.listCatalogue(),
+      swiggyMcpService.searchRestaurantsAndMenu({ userId }),
       scheduleStore.getFoodPreferences(userId, { dbClient: req.dbClient }),
       scheduleStore.listRecentMealContext(userId, 6),
     ]);

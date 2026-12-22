@@ -6,6 +6,52 @@ import {
 } from './aiRecommendationService.js';
 import { processDueNotifications } from './notificationService.js';
 import { ValidationError } from './scheduleService.js';
+import { swiggyMcpService } from './swiggyMcpService.js';
+import {
+  computeScheduleTimeline,
+  getTodayIstDateStr,
+  isValidDateString,
+  isValidTimeString,
+} from '../utils/timezone.js';
+
+export function formatDeadlineMeta(deadlineIso, status, now = new Date()) {
+  if (!deadlineIso) {
+    return {
+      confirm_by_ist: null,
+      minutes_until_deadline: null,
+      deadline_urgency: 'normal',
+    };
+  }
+  const deadlineDate = new Date(deadlineIso);
+  if (!Number.isFinite(deadlineDate.getTime())) {
+    return {
+      confirm_by_ist: null,
+      minutes_until_deadline: null,
+      deadline_urgency: 'normal',
+    };
+  }
+  const confirmByIst = new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  })
+    .format(deadlineDate)
+    .toUpperCase();
+
+  const isResolved = ['confirmed', 'skipped', 'expired'].includes(status);
+  const minutesUntil = Math.round((deadlineDate.getTime() - now.getTime()) / 60000);
+  let urgency = 'normal';
+  if (!isResolved && minutesUntil >= 0) {
+    if (minutesUntil <= 15) urgency = 'urgent';
+    else if (minutesUntil <= 60) urgency = 'soon';
+  }
+  return {
+    confirm_by_ist: confirmByIst,
+    minutes_until_deadline: isResolved ? null : minutesUntil,
+    deadline_urgency: urgency,
+  };
+}
 
 // Pluggable lock adapter: defaults to an in-process Set for single-instance runs,
 // while every terminal mutation also relies on DB-level updateOccurrenceIfStatus
@@ -87,8 +133,9 @@ export async function listConfirmationsForUser(userId, { now = new Date() } = {}
       ? catalogue.food_items.find((f) => f.id === occ.alternative_food_item_id) || null
       : null;
     const notif = notifications.find((n) => n.scheduled_order_id === occ.id) || null;
+    const campusBatch = Boolean(schedule?.campus_batch || occ.campus_batch);
 
-    const livePricing = food ? calculatePricing(food) : null;
+    const livePricing = food ? calculatePricing(food, { campusBatch }) : null;
     const isResolved = ['confirmed', 'skipped', 'expired'].includes(occ.status);
     const recordedTotal = Number(occ.total_amount || 0);
 
@@ -99,9 +146,16 @@ export async function listConfirmationsForUser(userId, { now = new Date() } = {}
           ? livePricing
           : {
               item_price: Math.max(0, recordedTotal - (livePricing?.fees_total ?? 20)),
-              delivery_fee: livePricing?.delivery_fee ?? 15,
+              delivery_fee: livePricing?.delivery_fee ?? (campusBatch ? 0 : 15),
               platform_fee: livePricing?.platform_fee ?? 5,
-              fees_total: livePricing?.fees_total ?? 20,
+              fees_total: livePricing?.fees_total ?? (campusBatch ? 5 : 20),
+              ...(campusBatch
+                ? {
+                    campus_batch: true,
+                    original_delivery_fee: Number(food?.delivery_fee ?? 15),
+                    student_rewards_savings: Number(food?.delivery_fee ?? 15),
+                  }
+                : {}),
               total_payable: recordedTotal,
             }
         : livePricing;
@@ -112,14 +166,26 @@ export async function listConfirmationsForUser(userId, { now = new Date() } = {}
       recordedTotal > 0 &&
       Math.abs(livePricing.total_payable - recordedTotal) > 0.01;
 
-    const altPricing = altFood ? calculatePricing(altFood) : null;
+    const altPricing = altFood ? calculatePricing(altFood, { campusBatch }) : null;
+    const deadlineMeta = formatDeadlineMeta(occ.confirmation_deadline, occ.status, now);
 
     return {
       ...occ,
+      ...deadlineMeta,
+      auto_confirm: Boolean(schedule?.auto_confirm),
+      confirmed_via: occ.confirmed_via || 'manual',
       schedule_title: schedule?.title || occ.schedule_title_snapshot || 'Scheduled Meal',
       selection_mode: schedule?.selection_mode || 'fixed',
-      meal_type: schedule?.meal_type || occ.meal_type_snapshot || 'lunch',
-      preferred_time: schedule?.preferred_time || occ.preferred_time_snapshot || '13:00',
+      campus_batch: campusBatch,
+      student_rewards_savings:
+        pricing?.student_rewards_savings ??
+        (campusBatch && food ? Number(food.delivery_fee ?? 15) : 0),
+      mcp_cart_id: occ.cart_snapshot?.cart_id || null,
+      meal_type: occ.custom_meal_type || occ.meal_type_snapshot || schedule?.meal_type || 'lunch',
+      preferred_time: occ.custom_time || occ.preferred_time_snapshot || schedule?.preferred_time || '13:00',
+      is_rescheduled: Boolean(occ.rescheduled_from_date || occ.is_rescheduled),
+      rescheduled_from_date: occ.rescheduled_from_date || null,
+      rescheduled_from_time: occ.rescheduled_from_time || null,
       timezone: schedule?.timezone || occ.timezone_snapshot || 'Asia/Kolkata',
       payment_method: occ.payment_method || schedule?.payment_method || 'upi',
       ai_budget:
@@ -142,7 +208,7 @@ export async function listConfirmationsForUser(userId, { now = new Date() } = {}
 export async function confirmOccurrence(
   userId,
   occurrenceId,
-  { now = new Date(), forceExecutionError = false } = {}
+  { now = new Date(), forceExecutionError = false, confirmedVia = 'manual' } = {}
 ) {
   if (!lockAdapter.acquire(occurrenceId)) {
     throw new ValidationError('Confirmation already in progress for this occurrence', 409);
@@ -183,18 +249,26 @@ export async function confirmOccurrence(
         ? { ...basePreferences, daily_budget: Number(schedule.ai_budget) }
         : basePreferences;
 
-    const food = catalogue.food_items.find((f) => f.id === occ.food_item_id) || null;
+    const campusBatch = Boolean(schedule?.campus_batch || occ.campus_batch);
+    const mcpCheck = await swiggyMcpService.verifyItemAvailabilityAndPrice({
+      userId,
+      itemId: occ.food_item_id,
+      restaurantId: schedule?.restaurant_id || null,
+      campusBatch,
+    });
+    const food = mcpCheck.item || catalogue.food_items.find((f) => f.id === occ.food_item_id) || null;
 
     // Recheck live restaurant and food item availability
-    if (!food || !food.availability_status || !food.restaurant_available) {
+    if (!food || !mcpCheck.available || !food.availability_status || !food.restaurant_available) {
       const eligibleAlts = filterEligibleCatalogue({
         catalogue: catalogue.food_items,
         preferences,
         mealType: schedule?.meal_type || 'lunch',
+        campusBatch,
       }).filter((f) => f.id !== occ.food_item_id);
 
       const alt = eligibleAlts[0] || null;
-      const altPricing = alt ? calculatePricing(alt) : null;
+      const altPricing = alt ? calculatePricing(alt, { campusBatch }) : null;
 
       const updated = await scheduleStore.updateOccurrence(occ.id, {
         status: 'unavailable',
@@ -215,7 +289,7 @@ export async function confirmOccurrence(
     }
 
     // Revalidate pricing and budget before confirmation
-    const pricing = calculatePricing(food);
+    const pricing = mcpCheck.pricing || calculatePricing(food, { campusBatch });
     if (pricing.total_payable > Number(preferences.daily_budget || 0)) {
       throw new ValidationError(
         `Current total ₹${pricing.total_payable} exceeds your daily budget of ₹${preferences.daily_budget}`,
@@ -230,6 +304,18 @@ export async function confirmOccurrence(
       throw new ValidationError(errMsg, 500);
     }
 
+    const addressRes = await swiggyMcpService.getSavedAddresses(userId);
+    const paymentMethod = occ.payment_method || schedule?.payment_method || 'upi';
+    const cartRes = await swiggyMcpService.createSwiggyCart({
+      userId,
+      item: food,
+      pricing,
+      addressLabel: addressRes.default_address?.label,
+      batchSlot: schedule?.preferred_time || occ.preferred_time_snapshot || '13:00',
+      studentRewardsApplied: campusBatch,
+      paymentMethod,
+    });
+
     // Atomic conditional update prevents cross-process double confirmation or expiry race
     const confirmed = await scheduleStore.updateOccurrenceIfStatus(
       occ.id,
@@ -240,6 +326,9 @@ export async function confirmOccurrence(
         confirmed_at: now.toISOString(),
         execution_error: null,
         total_amount: pricing.total_payable,
+        campus_batch: campusBatch,
+        confirmed_via: confirmedVia,
+        cart_snapshot: cartRes.cart,
         is_simulated: true,
       }
     );
@@ -259,6 +348,9 @@ export async function confirmOccurrence(
       total_amount: pricing.total_payable,
       payment_method: confirmed.payment_method || occ.payment_method || 'upi',
       order_status: 'confirmed',
+      campus_batch: campusBatch,
+      student_rewards_savings: pricing.student_rewards_savings || 0,
+      mcp_cart_id: cartRes.cart?.cart_id || null,
     });
 
     return {
@@ -266,6 +358,7 @@ export async function confirmOccurrence(
       occurrence: confirmed,
       history,
       pricing,
+      mcp_cart: cartRes.cart,
       is_simulated: true,
       message: `Simulated order confirmed for ${food.name} (₹${pricing.total_payable}).`,
     };
@@ -366,25 +459,43 @@ export async function approveAlternative(
       throw new ValidationError('Confirmation window has expired. No order placed.', 400);
     }
 
-    const [catalogue, preferences] = await Promise.all([
+    const [catalogue, preferences, schedule] = await Promise.all([
       scheduleStore.listCatalogue(),
       scheduleStore.getFoodPreferences(userId),
+      occ.schedule_id ? scheduleStore.getScheduleById(occ.schedule_id, userId) : Promise.resolve(null),
     ]);
 
-    const altFood = catalogue.food_items.find(
-      (f) => f.id === occ.alternative_food_item_id
-    );
-    if (!altFood || !altFood.availability_status || !altFood.restaurant_available) {
+    const campusBatch = Boolean(schedule?.campus_batch || occ.campus_batch);
+    const mcpCheck = await swiggyMcpService.verifyItemAvailabilityAndPrice({
+      userId,
+      itemId: occ.alternative_food_item_id,
+      campusBatch,
+    });
+    const altFood =
+      mcpCheck.item ||
+      catalogue.food_items.find((f) => f.id === occ.alternative_food_item_id);
+    if (!altFood || !mcpCheck.available || !altFood.availability_status || !altFood.restaurant_available) {
       throw new ValidationError('Alternative meal is also unavailable', 400);
     }
 
-    const pricing = calculatePricing(altFood);
+    const pricing = mcpCheck.pricing || calculatePricing(altFood, { campusBatch });
     if (pricing.total_payable > Number(preferences.daily_budget || 0)) {
       throw new ValidationError(
         `Alternative total ₹${pricing.total_payable} exceeds your daily budget of ₹${preferences.daily_budget}`,
         400
       );
     }
+
+    const addressRes = await swiggyMcpService.getSavedAddresses(userId);
+    const cartRes = await swiggyMcpService.createSwiggyCart({
+      userId,
+      item: altFood,
+      pricing,
+      addressLabel: addressRes.default_address?.label,
+      batchSlot: schedule?.preferred_time || occ.preferred_time_snapshot || '13:00',
+      studentRewardsApplied: campusBatch,
+      paymentMethod: occ.payment_method || schedule?.payment_method || 'upi',
+    });
 
     const confirmed = await scheduleStore.updateOccurrenceIfStatus(
       occ.id,
@@ -397,6 +508,9 @@ export async function approveAlternative(
         confirmed_at: now.toISOString(),
         execution_error: null,
         total_amount: pricing.total_payable,
+        campus_batch: campusBatch,
+        confirmed_via: 'manual',
+        cart_snapshot: cartRes.cart,
         is_simulated: true,
       }
     );
@@ -416,6 +530,9 @@ export async function approveAlternative(
       total_amount: pricing.total_payable,
       payment_method: confirmed.payment_method || occ.payment_method || 'upi',
       order_status: 'confirmed',
+      campus_batch: campusBatch,
+      student_rewards_savings: pricing.student_rewards_savings || 0,
+      mcp_cart_id: cartRes.cart?.cart_id || null,
     });
 
     return {
@@ -423,6 +540,7 @@ export async function approveAlternative(
       occurrence: confirmed,
       history,
       pricing,
+      mcp_cart: cartRes.cart,
       is_simulated: true,
       message: `Approved ${altFood.name} (₹${pricing.total_payable}) and placed simulated order.`,
     };
@@ -543,11 +661,12 @@ export async function regenerateAiOccurrence(
     }
 
     const [catalogue, basePreferences, recentCtx] = await Promise.all([
-      scheduleStore.listCatalogue(),
+      swiggyMcpService.searchRestaurantsAndMenu({ userId }),
       scheduleStore.getFoodPreferences(userId),
       scheduleStore.listRecentMealContext(userId, 6),
     ]);
 
+    const campusBatch = Boolean(schedule.campus_batch || occ.campus_batch);
     const effectivePreferences =
       schedule.ai_budget && Number(schedule.ai_budget) >= 50
         ? { ...basePreferences, daily_budget: Number(schedule.ai_budget) }
@@ -563,7 +682,7 @@ export async function regenerateAiOccurrence(
       if (!chosen || !chosen.availability_status || !chosen.restaurant_available) {
         throw new ValidationError('Selected dish is currently unavailable', 400);
       }
-      const pricing = calculatePricing(chosen);
+      const pricing = calculatePricing(chosen, { campusBatch });
       if (pricing.total_payable > Number(effectivePreferences.daily_budget || 0)) {
         throw new ValidationError(
           `${chosen.name} (₹${pricing.total_payable}) is above your ₹${effectivePreferences.daily_budget} cap.`,
@@ -589,6 +708,7 @@ export async function regenerateAiOccurrence(
         recentFoodIds: recentCtx.map((r) => r.food_item_id).filter(Boolean),
         recentRestaurantIds: recentCtx.map((r) => r.restaurant_id).filter(Boolean),
         excludeFoodIds: excludeIds,
+        campusBatch,
         geminiClientOverride,
       });
     }
@@ -626,4 +746,243 @@ export async function regenerateAiOccurrence(
   } finally {
     lockAdapter.release(occurrenceId);
   }
+}
+
+/**
+ * One-tap bulk confirmation for all (or a selected subset of) pending occurrences
+ * belonging to the authenticated user. Gracefully skips unavailable, already-confirmed,
+ * or cross-user IDs without aborting valid meals in the batch.
+ */
+export async function confirmAllOccurrences(
+  userId,
+  { occurrenceIds = null, now = new Date() } = {}
+) {
+  const [occurrences, schedules] = await Promise.all([
+    scheduleStore.listUserOccurrences(userId),
+    scheduleStore.listSchedules(userId),
+  ]);
+  const activeScheduleMap = new Map(schedules.map((s) => [s.id, Boolean(s.active)]));
+
+  const requestedSet =
+    Array.isArray(occurrenceIds) && occurrenceIds.length > 0
+      ? new Set(occurrenceIds)
+      : null;
+
+  const skipped = [];
+  const candidates = [];
+
+  if (requestedSet) {
+    const ownedById = new Map(occurrences.map((o) => [o.id, o]));
+    for (const id of requestedSet) {
+      const occ = ownedById.get(id);
+      if (!occ) {
+        skipped.push({ id, reason: 'Not found or not accessible' });
+        continue;
+      }
+      if (occ.status !== 'pending_confirmation') {
+        skipped.push({ id, reason: `Already in '${occ.status}' status` });
+        continue;
+      }
+      candidates.push(occ);
+    }
+  } else {
+    for (const occ of occurrences) {
+      if (occ.status !== 'pending_confirmation') continue;
+      if (occ.schedule_id && activeScheduleMap.get(occ.schedule_id) === false) continue;
+      const deadlineMs = new Date(occ.confirmation_deadline).getTime();
+      if (Number.isFinite(deadlineMs) && now.getTime() > deadlineMs) continue;
+      candidates.push(occ);
+    }
+  }
+
+  const confirmedIds = [];
+  for (const occ of candidates) {
+    try {
+      const res = await confirmOccurrence(userId, occ.id, {
+        now,
+        confirmedVia: 'bulk',
+      });
+      if (res?.status === 'unavailable') {
+        skipped.push({ id: occ.id, reason: 'Currently unavailable' });
+      } else {
+        confirmedIds.push(occ.id);
+      }
+    } catch (err) {
+      skipped.push({ id: occ.id, reason: err?.message || 'Could not confirm' });
+    }
+  }
+
+  const confirmations = await listConfirmationsForUser(userId, { now });
+  return {
+    confirmedCount: confirmedIds.length,
+    confirmedIds,
+    skipped,
+    confirmations,
+  };
+}
+
+function parseTimeToMinutes(timeStr) {
+  const clean = String(timeStr || '13:00').slice(0, 5);
+  const [h, m] = clean.split(':').map(Number);
+  return (Number.isFinite(h) ? h : 13) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function formatMinutesToHHMM(totalMinutes) {
+  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMinutes)));
+  const h = String(Math.floor(clamped / 60)).padStart(2, '0');
+  const m = String(clamped % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
+function findSuggestedFreeTime(targetMins, occupiedMinutes, mealType) {
+  const bounds =
+    mealType === 'dinner'
+      ? { min: 18 * 60, max: 23 * 60 }
+      : { min: 11 * 60, max: 16 * 60 };
+
+  const candidates = [];
+  for (let delta = 30; delta <= 240; delta += 30) {
+    const after = targetMins + delta;
+    if (after >= bounds.min && after <= bounds.max) candidates.push(after);
+    const before = targetMins - delta;
+    if (before >= bounds.min && before <= bounds.max) candidates.push(before);
+  }
+  for (let m = bounds.min; m <= bounds.max; m += 30) {
+    if (!candidates.includes(m)) candidates.push(m);
+  }
+
+  for (const cand of candidates) {
+    if (occupiedMinutes.every((occM) => Math.abs(occM - cand) >= 60)) {
+      return formatMinutesToHHMM(cand);
+    }
+  }
+  return formatMinutesToHHMM(Math.min(bounds.max, targetMins + 60));
+}
+
+/**
+ * Reschedules a single upcoming occurrence to a new IST date, time, and optional meal slot
+ * without altering the parent recurring schedule rule.
+ */
+export async function rescheduleOccurrence(
+  userId,
+  occurrenceId,
+  { date, time, mealType, now = new Date() } = {}
+) {
+  const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
+  if (!occ) {
+    throw new ValidationError('Scheduled meal not found', 404);
+  }
+
+  if (['expired', 'missed'].includes(occ.status)) {
+    throw new ValidationError('Past or missed meals cannot be rescheduled.', 400);
+  }
+
+  const todayIst = getTodayIstDateStr(now);
+  if (occ.scheduled_date && occ.scheduled_date < todayIst) {
+    throw new ValidationError('Past meals cannot be rescheduled.', 400);
+  }
+
+  const cleanDate = String(date || occ.scheduled_date || '').trim();
+  if (!isValidDateString(cleanDate)) {
+    throw new ValidationError('date must be a valid YYYY-MM-DD IST date.', 400);
+  }
+  if (cleanDate < todayIst) {
+    throw new ValidationError('Cannot reschedule a meal into the past.', 400);
+  }
+
+  const cleanTime = String(time || occ.custom_time || occ.preferred_time_snapshot || '13:00')
+    .trim()
+    .slice(0, 5);
+  if (!isValidTimeString(cleanTime)) {
+    throw new ValidationError('time must be a valid 24-hour HH:MM value.', 400);
+  }
+
+  const schedule = occ.schedule_id
+    ? await scheduleStore.getScheduleById(occ.schedule_id, userId)
+    : null;
+  const targetMealType = mealType
+    ? String(mealType).toLowerCase()
+    : occ.custom_meal_type || occ.meal_type_snapshot || schedule?.meal_type || 'lunch';
+  if (!['lunch', 'dinner'].includes(targetMealType)) {
+    throw new ValidationError("meal_type must be 'lunch' or 'dinner'.", 400);
+  }
+
+  // Check 60-minute spacing against user's other active occurrences on target date
+  const [allOccs, allSchedules] = await Promise.all([
+    scheduleStore.listUserOccurrences(userId),
+    scheduleStore.listSchedules(userId),
+  ]);
+  const schedById = new Map(allSchedules.map((s) => [s.id, s]));
+  const targetMins = parseTimeToMinutes(cleanTime);
+  const occupiedOnTargetDate = [];
+  let collidingOcc = null;
+
+  for (const other of allOccs) {
+    if (other.id === occ.id) continue;
+    if (other.scheduled_date !== cleanDate) continue;
+    if (!['pending_confirmation', 'confirmed', 'unavailable'].includes(other.status)) continue;
+    const otherSched = other.schedule_id ? schedById.get(other.schedule_id) : null;
+    if (otherSched && !otherSched.active && other.status !== 'confirmed') continue;
+    const otherTime =
+      other.custom_time || other.preferred_time_snapshot || otherSched?.preferred_time || '13:00';
+    const otherMins = parseTimeToMinutes(otherTime);
+    occupiedOnTargetDate.push(otherMins);
+    if (!collidingOcc && Math.abs(targetMins - otherMins) < 60) {
+      collidingOcc = {
+        id: other.id,
+        title: otherSched?.title || other.schedule_title_snapshot || 'Another meal',
+        time: String(otherTime).slice(0, 5),
+      };
+    }
+  }
+
+  if (collidingOcc) {
+    const suggestedFreeTime = findSuggestedFreeTime(
+      targetMins,
+      occupiedOnTargetDate,
+      targetMealType
+    );
+    throw new ValidationError(
+      `Overlaps with ${collidingOcc.title} at ${collidingOcc.time}. Keep meals at least 60 minutes apart.`,
+      409,
+      'SCHEDULE_CONFLICT',
+      {
+        conflictWith: collidingOcc.title,
+        conflictTime: collidingOcc.time,
+        suggestedFreeTime,
+      }
+    );
+  }
+
+  const timezone = schedule?.timezone || occ.timezone_snapshot || 'Asia/Kolkata';
+  const timeline = computeScheduleTimeline(cleanDate, `${cleanTime}:00`, timezone);
+  if (new Date(timeline.confirmation_deadline).getTime() <= now.getTime()) {
+    throw new ValidationError(
+      'Selected time is too soon (confirmation window already passed). Pick a later slot.',
+      400
+    );
+  }
+
+  const updated = await scheduleStore.updateOccurrence(occ.id, {
+    scheduled_date: cleanDate,
+    custom_time: `${cleanTime}:00`,
+    preferred_time_snapshot: `${cleanTime}:00`,
+    custom_meal_type: targetMealType,
+    meal_type_snapshot: targetMealType,
+    confirmation_deadline: timeline.confirmation_deadline,
+    notification_time: timeline.notification_time,
+    order_processing_at: timeline.order_processing_at,
+    rescheduled_from_date: occ.rescheduled_from_date || occ.scheduled_date,
+    rescheduled_from_time:
+      occ.rescheduled_from_time || occ.custom_time || occ.preferred_time_snapshot || schedule?.preferred_time || null,
+    is_rescheduled: true,
+  });
+
+  const confirmations = await listConfirmationsForUser(userId, { now });
+  const enriched = confirmations.find((c) => c.id === updated.id) || updated;
+
+  return {
+    occurrence: enriched,
+    confirmations,
+  };
 }

@@ -8,14 +8,12 @@
    - The background worker (`notificationService.js`) updates `notifications.status` (`pending` → `sent` / `failed`) in persistent storage and expires missed confirmation windows.
    - Users view reminders via the `/confirmations` page and navbar badge (`GET /api/confirmations` / `GET /api/notifications`). Real-time WebSocket/SSE push, mobile push, email, and SMS delivery are **not implemented**.
 
-3. **Simulated Order Execution (No Real Swiggy Integration)**
-   - Restaurant and food item data comes from mock seed data (`001_sample_data.sql` / `demoSeed.js`), not live Swiggy inventory.
-   - Order confirmations record `is_simulated: true` in `scheduled_orders` and `order_history`. No real payment gateway, restaurant POS dispatch, or live delivery tracking is connected.
+3. **Simulated Order Execution (Sandboxed Swiggy MCP Handoff)**
+   - Restaurant and food item data comes from deterministic sandbox catalog data (`001_sample_data.sql` / `demoSeed.js`) via the `swiggyMcpService` JSON-RPC adapter (or a live remote `SWIGGY_MCP_URL` endpoint when configured).
+   - Order confirmations stage a consent-first `cart_snapshot` (`CART_READY_SIMULATED`) and record `is_simulated: true` in `scheduled_orders` and `order_history`. No real payment gateway or live rider dispatch is triggered.
 
-4. **Authentication & RLS Production Limitations**
-   - Multi-user Supabase Auth JWT verification is not yet wired to API routes.
-   - Backend routes currently use the Supabase `service_role` client (`getSupabaseClient()`) and resolve `userId` from `x-user-id` or a default demo profile. While PostgreSQL RLS policies exist in `001_initial_schema.sql` and `004_notifications_and_execution.sql` (and block unauthenticated anon queries), **do not treat this prototype as production-secure for multi-user deployment** until JWT verification and user-scoped RLS clients are implemented.
+4. **Authentication & RLS Hardening**
+   - Bearer JWT verification (Demo HMAC tokens and Supabase JWT) and PostgreSQL RLS policies (`001`–`015`) enforce strict user ownership (`req.user.id`).
 
-5. **Visual QA & Automated Screenshots**
-   - Automated Chrome DevTools inspection and screenshot capture were blocked by macOS `EPERM` reading `/Users/lakhyajeetmohanty/Library/Application Support/Google/Chrome/DevToolsActivePort`.
-   - Responsive layouts (`1440px`, `1024px`, `390px`) were verified at the CSS/build level; manual visual verification in Chrome is required before final presentation.
+5. **Automated Browser Verification**
+   - End-to-end Playwright suite (`npm run test:e2e`) and multi-breakpoint visual QA verify desktop (`1440px`), laptop (`1280px`), tablet (`768px`), and mobile (`375px`) flows locally without modifying host browser binaries.

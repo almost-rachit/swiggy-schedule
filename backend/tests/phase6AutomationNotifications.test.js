@@ -54,16 +54,20 @@ test('Phase 06: runAutomationTick is idempotent (no duplicate occurrences or not
     quiet_hours_enabled: false,
   });
 
-  const { schedule } = await createUserSchedule(DEMO_USER_ID, {
-    title: 'Idempotent Tick Lunch',
-    meal_type: 'lunch',
-    preferred_time: '13:00',
-    selection_mode: 'fixed',
-    fixed_food_item_id: '20000000-0000-4000-8000-000000000001',
-    weekdays: [1, 2, 3, 4, 5],
-    start_date: '2026-12-21',
-    timezone: 'Asia/Kolkata',
-  });
+  const { schedule } = await createUserSchedule(
+    DEMO_USER_ID,
+    {
+      title: 'Idempotent Tick Lunch',
+      meal_type: 'lunch',
+      preferred_time: '13:00',
+      selection_mode: 'fixed',
+      fixed_food_item_id: '20000000-0000-4000-8000-000000000001',
+      weekdays: [1, 2, 3, 4, 5],
+      start_date: '2026-12-21',
+      timezone: 'Asia/Kolkata',
+    },
+    { referenceDate: new Date('2026-12-21T05:00:00.000Z') }
+  );
 
   // 11:45 IST (06:15 UTC) = 45m before 12:30 IST cutoff (inside 60m lead window)
   const tickNow = new Date('2026-12-21T06:15:00.000Z');
@@ -142,16 +146,20 @@ test('Phase 06: Reminder lead time (30/60/90) and IST quiet hours suppression', 
   assert.equal(criticalRes.dispatched, true);
 
   // 90m lead time sends reminder at 11:10 IST (05:40 UTC) for 13:00 IST lunch (12:30 IST cutoff)
-  const { schedule } = await createUserSchedule(DEMO_USER_ID, {
-    title: 'Lead Time Lunch',
-    meal_type: 'lunch',
-    preferred_time: '13:00',
-    selection_mode: 'fixed',
-    fixed_food_item_id: '20000000-0000-4000-8000-000000000001',
-    weekdays: [1],
-    start_date: '2026-12-21',
-    timezone: 'Asia/Kolkata',
-  });
+  const { schedule } = await createUserSchedule(
+    DEMO_USER_ID,
+    {
+      title: 'Lead Time Lunch',
+      meal_type: 'lunch',
+      preferred_time: '13:00',
+      selection_mode: 'fixed',
+      fixed_food_item_id: '20000000-0000-4000-8000-000000000001',
+      weekdays: [1],
+      start_date: '2026-12-21',
+      timezone: 'Asia/Kolkata',
+    },
+    { referenceDate: new Date('2026-12-21T05:00:00.000Z') }
+  );
   await generateOccurrencesForSchedule(schedule, {
     startDateStr: '2026-12-21',
     daysAhead: 1,
@@ -267,13 +275,15 @@ test('Phase 06: Notification CRUD, preferences API, automation status, and clean
     });
     assert.equal(badPrefsRes.status, 400);
 
-    // 2. Seed two notifications
+    // 2. Seed two notifications (daytime IST, outside quiet hours)
+    const daytimeNow = new Date('2026-12-21T06:00:00.000Z');
     const n1 = await dispatchNotification({
       userId: DEMO_USER_ID,
       category: 'reminder',
       title: 'Test Reminder 1',
       message: 'First reminder',
       dedupeKey: 'crud-1',
+      now: daytimeNow,
     });
     const n2 = await dispatchNotification({
       userId: DEMO_USER_ID,
@@ -281,6 +291,7 @@ test('Phase 06: Notification CRUD, preferences API, automation status, and clean
       title: 'Test Holiday 2',
       message: 'Second notice',
       dedupeKey: 'crud-2',
+      now: daytimeNow,
     });
     assert.equal(n1.dispatched, true);
     assert.equal(n2.dispatched, true);

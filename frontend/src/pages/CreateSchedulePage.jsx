@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  GraduationCap,
   Info,
   Smartphone,
   Sparkles,
@@ -17,13 +18,14 @@ import {
   Wand2,
 } from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
+import { fetchPersonalizedRecommendationsApi } from '../services/aiService.js';
 import {
   DIETARY_OPTIONS,
   PLATFORM_FEE,
   SPICE_LEVEL_OPTIONS,
   WEEKDAYS,
 } from '../utils/constants.js';
-import { formatTime12h, getTodayIstDateStr } from '../utils/istDate.js';
+import { addDaysToDateStr, formatTime12h, getTodayIstDateStr } from '../utils/istDate.js';
 import {
   computeSchedulePreview,
   detectFrontendScheduleConflicts,
@@ -50,6 +52,53 @@ const WEEKDAY_PRESETS = [
   { id: 'weekends', label: 'Weekends', days: [0, 6] },
   { id: 'everyday', label: 'Every Day', days: [0, 1, 2, 3, 4, 5, 6] },
   { id: 'mwf', label: 'MWF', days: [1, 3, 5] },
+];
+
+const COLLEGE_STUDENT_PRESETS = [
+  {
+    id: 'weekday-class-lunch',
+    label: 'Weekday Class Lunch',
+    title: 'Weekday Class Lunch',
+    mealType: 'lunch',
+    preferredTime: '13:00',
+    weekdays: [1, 2, 3, 4, 5],
+    selectionMode: 'fixed',
+    aiBudget: '',
+    durationDays: null,
+  },
+  {
+    id: 'hostel-mess-skip',
+    label: 'Hostel Mess-Skip',
+    title: 'Hostel Mess-Skip Variety',
+    mealType: 'lunch',
+    preferredTime: '13:30',
+    weekdays: [3, 5, 0],
+    selectionMode: 'ai',
+    aiBudget: '130',
+    durationDays: null,
+  },
+  {
+    id: 'late-night-study',
+    label: 'Late-Night Study',
+    title: 'Late-Night Study Fuel',
+    mealType: 'dinner',
+    preferredTime: '22:00',
+    weekdays: [1, 2, 3, 4],
+    selectionMode: 'ai',
+    aiBudget: '140',
+    durationDays: null,
+  },
+  {
+    id: 'exam-week-autopilot',
+    label: 'Exam Week Autopilot',
+    title: 'Exam Week Dinner Autopilot',
+    mealType: 'dinner',
+    preferredTime: '20:00',
+    weekdays: [0, 1, 2, 3, 4, 5, 6],
+    selectionMode: 'ai',
+    aiBudget: '150',
+    durationDays: 7,
+  },
 ];
 
 const SHORT_DATE_MONTHS = [
@@ -100,6 +149,7 @@ export default function CreateSchedulePage() {
   } = useMealPlanner();
 
   const [quickPrefSaving, setQuickPrefSaving] = useState(false);
+  const [aiPreviewDishes, setAiPreviewDishes] = useState([]);
   const [showAllPreviewDates, setShowAllPreviewDates] = useState(false);
   const smartInitAppliedRef = useRef(false);
 
@@ -119,6 +169,8 @@ export default function CreateSchedulePage() {
   const [restaurantFilter, setRestaurantFilter] = useState('all');
   const [aiBudgetInput, setAiBudgetInput] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('upi');
+  const [campusBatch, setCampusBatch] = useState(true);
+  const [autoConfirm, setAutoConfirm] = useState(false);
   const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [skippedDates, setSkippedDates] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -148,6 +200,8 @@ export default function CreateSchedulePage() {
         sourceSchedule.aiBudget ? String(sourceSchedule.aiBudget) : ''
       );
       setPaymentMethod(sourceSchedule.paymentMethod || 'upi');
+      setCampusBatch(Boolean(sourceSchedule.campusBatch));
+      setAutoConfirm(Boolean(sourceSchedule.autoConfirm));
       setTimezone(sourceSchedule.timezone || 'Asia/Kolkata');
       setSkippedDates(isDuplicating ? [] : sourceSchedule.skippedDates || []);
       if (sourceSchedule.fixedFoodId) {
@@ -239,9 +293,47 @@ export default function CreateSchedulePage() {
       ? Number(aiBudgetInput)
       : Number(aiPreferences.dailyBudget || 150);
 
+  useEffect(() => {
+    if (selectionMode !== 'ai') return;
+    let cancelled = false;
+    fetchPersonalizedRecommendationsApi({
+      mealType,
+      limit: 3,
+      dietaryType: aiPreferences.dietaryType,
+      spiceLevel: aiPreferences.spiceLevel || 'medium',
+      nutritionFocus: aiPreferences.nutritionFocus || 'balanced',
+      maxBudget: effectiveAiBudget,
+    })
+      .then((res) => {
+        if (!cancelled && Array.isArray(res?.recommendations)) {
+          setAiPreviewDishes(res.recommendations);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setAiPreviewDishes([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectionMode,
+    mealType,
+    aiPreferences.dietaryType,
+    aiPreferences.spiceLevel,
+    aiPreferences.nutritionFocus,
+    effectiveAiBudget,
+  ]);
+
+  const perMealDeliverySavings =
+    campusBatch && selectionMode === 'fixed' && selectedFood
+      ? Number(selectedFood.deliveryFee ?? 15)
+      : campusBatch && selectionMode === 'ai'
+      ? 15
+      : 0;
+
   const perMealPrice =
     selectionMode === 'fixed'
-      ? selectedFood?.totalPayable ?? 0
+      ? Math.max(0, Number(selectedFood?.totalPayable ?? 0) - perMealDeliverySavings)
       : effectiveAiBudget;
 
   const priceChangedOnEdit =
@@ -375,6 +467,58 @@ export default function CreateSchedulePage() {
     );
   }
 
+  function applyCollegePreset(preset) {
+    const existingTitles = new Set(
+      schedules.map((s) => String(s.title || '').trim().toLowerCase())
+    );
+    const nextTitle = existingTitles.has(preset.title.toLowerCase())
+      ? `${preset.title} (${weekdays.length}d)`
+      : preset.title;
+    const boundedEnd = preset.durationDays
+      ? addDaysToDateStr(startDate || todayIst, preset.durationDays)
+      : '';
+
+    const candidate = {
+      id: isEditing ? sourceSchedule?.id : null,
+      mealType: preset.mealType,
+      preferredTime: preset.preferredTime,
+      weekdays: preset.weekdays,
+      startDate: startDate || todayIst,
+      endDate: boundedEnd || null,
+      noEndDate: !boundedEnd,
+    };
+    const presetConflicts = detectFrontendScheduleConflicts(candidate, schedules);
+    let resolvedMealType = preset.mealType;
+    let resolvedTime = preset.preferredTime;
+    if (presetConflicts.length > 0) {
+      const free = findNextFreeSlot(candidate, schedules);
+      if (free) {
+        resolvedMealType = free.mealType;
+        resolvedTime = free.preferredTime;
+      }
+    }
+
+    setTitle(nextTitle);
+    setMealType(resolvedMealType);
+    setPreferredTime(resolvedTime);
+    setWeekdays(preset.weekdays);
+    setSelectionMode(preset.selectionMode);
+    setAiBudgetInput(preset.aiBudget || '');
+    if (boundedEnd) {
+      setNoEndDate(false);
+      setEndDate(boundedEnd);
+    } else {
+      setNoEndDate(true);
+      setEndDate('');
+    }
+    setCampusBatch(true);
+    setError('');
+    showToast(
+      `Loaded "${preset.label}" · Campus Batch ₹0 delivery active`,
+      'success'
+    );
+  }
+
   function toggleSkipPreviewDate(dateStr) {
     setSkippedDates((prev) =>
       prev.includes(dateStr)
@@ -462,6 +606,8 @@ export default function CreateSchedulePage() {
             ? Number(aiBudgetInput)
             : null,
         paymentMethod,
+        campusBatch,
+        auto_confirm: autoConfirm,
         timezone,
         startDate,
         noEndDate,
@@ -606,6 +752,56 @@ export default function CreateSchedulePage() {
                 ))}
               </div>
             </div>
+          )}
+
+          {/* Guided 3-Step Flow Indicator (#19) */}
+          <nav aria-label="Schedule creation steps" className="grid grid-cols-3 gap-2 border-b border-savor-border pb-5">
+            {[
+              { step: '1', label: 'Meal & time', target: 'schedule-title' },
+              { step: '2', label: 'Days & duration', target: 'schedule-start-date' },
+              { step: '3', label: 'Budget & confirm', target: 'schedule-preview' },
+            ].map((s, idx) => (
+              <button
+                key={s.step}
+                type="button"
+                onClick={() => {
+                  const el = document.getElementById(s.target);
+                  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }}
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                  idx === 0
+                    ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                    : 'border-savor-border bg-savor-subtle text-savor-secondary hover:bg-savor-hover hover:text-savor-fg'
+                }`}
+              >
+                <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-savor-surface text-[11px] font-bold text-savor-primary">
+                  {s.step}
+                </span>
+                <span className="truncate font-semibold">{s.label}</span>
+              </button>
+            ))}
+          </nav>
+
+          {/* 1-Tap College Student Routine Presets */}
+          {!isEditing && (
+            <section className="space-y-2.5 border-b border-savor-border pb-6">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-savor-secondary">
+                <GraduationCap className="h-4 w-4 text-savor-primary" aria-hidden="true" />
+                <span>1-Tap College Routine Presets</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {COLLEGE_STUDENT_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyCollegePreset(preset)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-savor-border bg-savor-subtle px-3.5 py-1.5 text-xs font-semibold text-savor-fg transition-colors hover:border-savor-softBorder hover:bg-savor-softBg hover:text-savor-softFg"
+                  >
+                    <span>{preset.label}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
 
           {/* Section 1: Basics (Name, Meal Type & Delivery Time) */}
@@ -925,7 +1121,7 @@ export default function CreateSchedulePage() {
                             value={item.id}
                             disabled={!item.available}
                           >
-                            {item.name} — ₹{item.totalPayable}
+                            {item.name} · ₹{item.totalPayable}
                             {!item.available ? ' (Unavailable)' : ''}
                           </option>
                         ))}
@@ -969,7 +1165,7 @@ export default function CreateSchedulePage() {
 
                     {!selectedFood.available && (
                       <div className="mt-2 font-semibold text-savor-warningFg">
-                        Currently sold out — pick another dish to save.
+                        Currently sold out. Pick another dish to save.
                       </div>
                     )}
                   </div>
@@ -1089,16 +1285,119 @@ export default function CreateSchedulePage() {
                       className="w-44 tabular-nums"
                     />
                     <span className="text-xs text-savor-secondary">
-                      Optional — defaults to ₹{aiPreferences.dailyBudget}.
+                      Optional, defaults to ₹{aiPreferences.dailyBudget}.
                     </span>
                   </div>
                 </div>
+
+                {aiPreviewDishes.length > 0 && (
+                  <div className="space-y-2.5 border-t border-savor-aiBorder pt-4">
+                    <span className="block text-xs font-semibold text-savor-secondary">
+                      Preview picks matching your taste
+                    </span>
+                    <div className="grid gap-2.5 sm:grid-cols-3">
+                      {aiPreviewDishes.map((dish) => (
+                        <div
+                          key={dish.id}
+                          className="flex items-center gap-2.5 rounded-xl border border-savor-border bg-savor-surface p-2"
+                        >
+                          <DishPhoto dish={dish} className="h-11 w-11 shrink-0 rounded-lg" />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1">
+                              <FoodTypeBadge dish={dish} />
+                              <span className="truncate text-xs font-bold text-savor-fg">
+                                {dish.name}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 text-xs text-savor-secondary tabular-nums">
+                              ₹{dish.total_payable}
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </section>
 
-          {/* Section 4: Payment & Save */}
+          {/* Section 4: Auto-Confirm, Campus Batch, Payment & Save */}
           <section className="space-y-6 border-t border-savor-border pt-7">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={autoConfirm}
+              onClick={() => setAutoConfirm((prev) => !prev)}
+              className={`flex w-full items-start justify-between gap-4 rounded-savor border p-4 text-left transition-colors ${
+                autoConfirm
+                  ? 'border-savor-softBorder bg-savor-softBg'
+                  : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-savor-fg">
+                    Auto-confirm this meal
+                  </span>
+                  {autoConfirm && <Badge tone="primary">On</Badge>}
+                </div>
+                <p className="text-xs leading-relaxed text-savor-secondary">
+                  Confirms automatically if price stays in budget.
+                </p>
+              </div>
+              <span
+                className={`mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                  autoConfirm
+                    ? 'border-savor-primary bg-savor-primary'
+                    : 'border-savor-borderStrong bg-savor-mutedBg'
+                }`}
+                aria-hidden="true"
+              >
+                <span
+                  className={`h-4 w-4 rounded-full bg-savor-surface shadow-sm transition-transform ${
+                    autoConfirm ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={campusBatch}
+              onClick={() => setCampusBatch((prev) => !prev)}
+              className={`flex w-full items-start justify-between gap-4 rounded-savor border p-4 text-left transition-colors ${
+                campusBatch
+                  ? 'border-savor-successBorder bg-savor-successBg'
+                  : 'border-savor-border bg-savor-surface hover:bg-savor-subtle'
+              }`}
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-savor-fg">
+                    Campus Batch Delivery
+                  </span>
+                  <Badge tone={campusBatch ? 'success' : 'neutral'}>
+                    ₹0 delivery · Student Rewards
+                  </Badge>
+                </div>
+                <p className="text-xs leading-relaxed text-savor-secondary">
+                  Group hostel gate drops for ₹0 student delivery, predictable kitchen prep, and 1-trip campus rider drops.
+                </p>
+              </div>
+              <span
+                aria-hidden="true"
+                className={`mt-1 inline-flex h-6 w-11 shrink-0 items-center rounded-full border p-0.5 transition-colors ${
+                  campusBatch
+                    ? 'border-savor-successFg bg-savor-successFg justify-end'
+                    : 'border-savor-borderStrong bg-savor-mutedBg justify-start'
+                }`}
+              >
+                <span className="h-4 w-4 rounded-full bg-savor-surface shadow-sm" />
+              </span>
+            </button>
+
             <div className="space-y-2.5">
               <span className="block text-xs font-semibold uppercase tracking-wide text-savor-secondary">
                 Payment Method
@@ -1254,6 +1553,18 @@ export default function CreateSchedulePage() {
                 {selectionMode === 'fixed'
                   ? selectedFood?.name || 'Select a dish'
                   : `AI Picks (≤ ₹${effectiveAiBudget})`}
+              </dd>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="shrink-0 text-savor-secondary">Delivery</dt>
+              <dd
+                className={`whitespace-nowrap font-semibold ${
+                  campusBatch ? 'text-savor-successFg' : 'text-savor-fg'
+                }`}
+              >
+                {campusBatch
+                  ? `Campus Batch · ₹0 (save ₹${weekdays.length * 15}/wk)`
+                  : 'Standard delivery fees'}
               </dd>
             </div>
             <div className="flex items-center justify-between gap-3">

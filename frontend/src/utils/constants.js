@@ -11,17 +11,23 @@ export const WEEKDAYS = [
 ];
 
 export const DIETARY_OPTIONS = [
-  { id: 'veg', label: 'Veg' },
+  { id: 'veg', label: 'Pure Veg' },
   { id: 'eggetarian', label: 'Eggetarian' },
-  { id: 'vegan', label: 'Vegan' },
   { id: 'non_veg', label: 'Non-Veg' },
-  { id: 'any', label: 'Any' },
+  { id: 'any', label: 'All' },
 ];
 
 export const SPICE_LEVEL_OPTIONS = [
   { id: 'mild', label: 'Mild', desc: 'Gentle & light heat' },
   { id: 'medium', label: 'Medium', desc: 'Balanced everyday spice' },
   { id: 'spicy', label: 'Spicy', desc: 'Bold & fiery kick' },
+];
+
+export const NUTRITION_OPTIONS = [
+  { id: 'balanced', label: 'Balanced', desc: 'Everyday fuel' },
+  { id: 'high_protein', label: 'High Protein', desc: '20g+ protein picks' },
+  { id: 'light', label: 'Light & Low-Cal', desc: 'Easy post-class meals' },
+  { id: 'comfort', label: 'Comfort', desc: 'Warm, hearty bowls' },
 ];
 
 export const CUISINE_OPTIONS = [
@@ -36,6 +42,7 @@ export const DEFAULT_AI_PREFERENCES = {
   dailyBudget: 150,
   dietaryType: 'veg',
   spiceLevel: 'medium',
+  nutritionFocus: 'balanced',
   preferredCuisines: ['North Indian', 'South Indian'],
   dislikedItems: [],
   likedFoodIds: [],

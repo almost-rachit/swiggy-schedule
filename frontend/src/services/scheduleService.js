@@ -62,3 +62,10 @@ export async function unskipScheduleDateApi(scheduleId, date) {
     body: JSON.stringify({ date }),
   });
 }
+
+export async function toggleScheduleAutoConfirmApi(scheduleId, autoConfirm) {
+  return apiRequest(`/schedules/${scheduleId}/auto-confirm`, {
+    method: 'PATCH',
+    body: JSON.stringify({ auto_confirm: Boolean(autoConfirm) }),
+  });
+}

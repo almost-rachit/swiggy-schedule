@@ -2,24 +2,34 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  Brain,
+  CalendarOff,
   ChevronDown,
   ChevronUp,
   Cpu,
+  History,
   Pause,
   PauseCircle,
   Play,
   Plus,
   RefreshCw,
   Settings,
+  ShieldCheck,
 } from 'lucide-react';
 import { useMealPlanner } from '../context/MealPlannerContext.jsx';
 import {
   fetchAutomationStatus,
   runAutomationCycleNow,
 } from '../services/automationService.js';
+import {
+  applySkipSuggestionApi,
+  dismissSkipSuggestionApi,
+  fetchAvailabilityApi,
+} from '../services/availabilityService.js';
 import { PLATFORM_FEE } from '../utils/constants.js';
 import { getTodayIstDateStr } from '../utils/istDate.js';
 import { computeSchedulePreview } from '../utils/schedulePreview.js';
+import AutoSkipSuggestionBar from './AutoSkipSuggestionBar.jsx';
 import Button from './ui/Button.jsx';
 import { Card } from './ui/Card.jsx';
 import { Badge } from './ui/Badge.jsx';
@@ -115,6 +125,8 @@ export default function AutomationStatusSection({
   const navigate = useNavigate();
   const { refreshNotifications, pauseAllSchedules, resumeAllSchedules } = useMealPlanner();
   const [statusData, setStatusData] = useState(null);
+  const [availability, setAvailability] = useState(null);
+  const [suggestionBusyId, setSuggestionBusyId] = useState(null);
   const [engineLoading, setEngineLoading] = useState(true);
   const [running, setRunning] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -123,14 +135,69 @@ export default function AutomationStatusSection({
 
   const loadStatus = useCallback(async () => {
     try {
-      const data = await fetchAutomationStatus();
+      const [data, avail] = await Promise.all([
+        fetchAutomationStatus(),
+        fetchAvailabilityApi().catch(() => null),
+      ]);
       setStatusData(data);
+      if (avail) setAvailability(avail);
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
     } finally {
       setEngineLoading(false);
     }
   }, []);
+
+  const suggestions = useMemo(
+    () => (Array.isArray(availability?.suggestions) ? availability.suggestions : []),
+    [availability]
+  );
+
+  async function handleSkipSuggestion(suggestion) {
+    if (!suggestion || suggestionBusyId) return;
+    setSuggestionBusyId(suggestion.suggestionId);
+    setFeedback(null);
+    try {
+      const res = await applySkipSuggestionApi({
+        suggestionId: suggestion.suggestionId,
+        affectedOccurrenceIds: suggestion.affectedOccurrenceIds,
+        reason: suggestion.reason,
+        startDate: suggestion.startDate,
+        endDate: suggestion.endDate,
+      });
+      if (res?.overview) setAvailability(res.overview);
+      await refreshNotifications();
+      if (onRefreshAll) await onRefreshAll();
+      setFeedback({
+        type: 'success',
+        text: `Skipped ${res.skippedCount || suggestion.mealCount} meal${
+          (res.skippedCount || suggestion.mealCount) === 1 ? '' : 's'
+        } based on your confirmation.`,
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    } finally {
+      setSuggestionBusyId(null);
+    }
+  }
+
+  async function handleDismissSuggestion(suggestionId) {
+    if (!suggestionId || suggestionBusyId) return;
+    setSuggestionBusyId(suggestionId);
+    setFeedback(null);
+    try {
+      const res = await dismissSkipSuggestionApi(suggestionId);
+      if (res?.overview) setAvailability(res.overview);
+      setFeedback({
+        type: 'success',
+        text: 'Got it. Kept your scheduled meal.',
+      });
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message });
+    } finally {
+      setSuggestionBusyId(null);
+    }
+  }
 
   useEffect(() => {
     loadStatus();
@@ -182,7 +249,7 @@ export default function AutomationStatusSection({
         text:
           reminders + alerts > 0
             ? `Updated: ${reminders} new reminder${reminders === 1 ? '' : 's'}, ${alerts} alert${alerts === 1 ? '' : 's'}.`
-            : 'All caught up — everything looks good.',
+            : 'All caught up. Everything looks good.',
       });
     } catch (err) {
       setFeedback({ type: 'error', text: err.message });
@@ -263,6 +330,17 @@ export default function AutomationStatusSection({
                   </span>
                 )}
 
+                {suggestions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDetails(true)}
+                    className="inline-flex items-center gap-1 rounded-full border border-savor-primary/30 bg-savor-primaryTint px-2.5 py-0.5 text-xs font-semibold text-savor-primary hover:opacity-90"
+                  >
+                    <Brain className="h-3.5 w-3.5" aria-hidden="true" />
+                    {suggestions.length} insight{suggestions.length === 1 ? '' : 's'}
+                  </button>
+                )}
+
                 {summary.alerts.totalAlertSchedules > 0 && onFilterAlerts && (
                   <button
                     type="button"
@@ -333,7 +411,7 @@ export default function AutomationStatusSection({
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-savor-warningBorder bg-savor-warningBg px-3.5 py-2.5 text-xs font-semibold text-savor-warningFg">
                 <span className="inline-flex items-center gap-2">
                   <PauseCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  Meals paused — enjoying a break.
+                  Meals paused. Enjoying a break.
                 </span>
                 <button
                   type="button"
@@ -360,13 +438,68 @@ export default function AutomationStatusSection({
               </div>
             )}
 
-            {/* Plain-English human summary (no raw backend tick logs) */}
+            {/* Contextual intelligence & plain-English explanation */}
             {showDetails && (
-              <div className="border-t border-savor-border pt-3 text-xs leading-relaxed text-savor-secondary">
-                <p>
+              <div className="space-y-4 border-t border-savor-border pt-3.5 text-xs leading-relaxed text-savor-secondary">
+                {suggestions.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-savor-fg">
+                      Needs your confirmation
+                    </p>
+                    <div className="space-y-2">
+                      {suggestions.slice(0, 3).map((sug) => (
+                        <AutoSkipSuggestionBar
+                          key={sug.suggestionId}
+                          suggestion={sug}
+                          busy={suggestionBusyId === sug.suggestionId}
+                          onSkip={handleSkipSuggestion}
+                          onDismiss={handleDismissSuggestion}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-savor-fg">
+                    How Autopilot decides
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="flex items-start gap-2 rounded-xl border border-savor-border bg-savor-subtle px-3 py-2">
+                      <History className="mt-0.5 h-3.5 w-3.5 shrink-0 text-savor-primary" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold text-savor-fg">Skipping patterns</p>
+                        <p className="text-[11px]">Flags days and meals you repeatedly skip before confirming.</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2 rounded-xl border border-savor-border bg-savor-subtle px-3 py-2">
+                      <CalendarOff className="mt-0.5 h-3.5 w-3.5 shrink-0 text-savor-primary" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold text-savor-fg">Holidays &amp; availability</p>
+                        <p className="text-[11px]">Checks campus holidays, exam breaks, and away periods.</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2 rounded-xl border border-savor-border bg-savor-subtle px-3 py-2">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-savor-primary" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold text-savor-fg">Stock &amp; price changes</p>
+                        <p className="text-[11px]">Catches sold-out dishes and price jumps before checkout.</p>
+                      </div>
+                    </div>
+                    <div className="flex items-start gap-2 rounded-xl border border-savor-border bg-savor-subtle px-3 py-2">
+                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-savor-primary" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold text-savor-fg">Always asks first</p>
+                        <p className="text-[11px]">Never skips, swaps, or orders on a change without your say-so.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-savor-muted">
                   {allPaused
-                    ? 'Your meal plans are currently paused. Resume anytime to restart reminders before lunch or dinner.'
-                    : "Your next meal check runs automatically before your scheduled delivery time. You'll always get a heads-up before anything is ordered."}
+                    ? 'Your meal plans are currently paused. Resume anytime to restart smart checks before lunch or dinner.'
+                    : 'Your next meal check runs automatically before your scheduled delivery time.'}
                 </p>
               </div>
             )}

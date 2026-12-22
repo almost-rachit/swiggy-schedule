@@ -150,9 +150,9 @@ flowchart TD
 
 Latest reported development verification:
 
-- Backend tests: **42/42 passed**
+- Backend tests: **85/85 passed**
 - Frontend production build: **Passed**
-- Complete simulated E2E journey: **Passed**
+- Automated Playwright E2E suite: **Passed**
 - Worker restart and idempotency: **Passed**
 - Confirm, Skip and expiry safety: **Passed**
 
@@ -181,9 +181,9 @@ These are product hypotheses to validate through user research and pilots.
 - Advanced AI personalization.
 - Production-grade multi-user infrastructure.
 
-## ⚠️ Prototype Scope
+## ⚠️ Prototype Scope & Competition Compliance
 
-This is a functional hackathon prototype. Order execution is simulated. Real Swiggy checkout, payment processing and food delivery are not integrated.
+This is a private competition prototype built for **Swiggy Food for Thought 2.0**. Restaurant discovery and cart handoff run through the Swiggy Food MCP JSON-RPC adapter in deterministic sandbox mode (with optional live `SWIGGY_MCP_URL` transport), and order execution is simulated — no real payments are charged. Keep private and do not publish or showcase publicly without prior Swiggy approval.
 
 ## 🚀 Getting Started
 
@@ -192,11 +192,10 @@ This is a functional hackathon prototype. Order execution is simulated. Real Swi
 - npm
 - Git
 
-### Clone the repository
+### Project directory setup
 
 ```bash
-git clone https://github.com/lakhyajeetmohanty7450-creator/Swiggy-AutoPilot-.git
-cd Swiggy-AutoPilot-
+cd Swiggy-AutoPilot--main
 ```
 
 ### Backend

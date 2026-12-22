@@ -279,7 +279,7 @@ export const INITIAL_CONFIRMATIONS = [
     minutesRemaining: 29,
     status: 'pending_confirmation',
     aiExplanation:
-      'Picked Mini Veg Thali (₹140 incl. fees) — fits your ₹150 budget, matches North Indian preference, and adds variety.',
+      'Picked Mini Veg Thali (₹140 incl. fees), fits your ₹150 budget, matches North Indian preference, and adds variety.',
     alternativeFoodId: null,
   },
   {
