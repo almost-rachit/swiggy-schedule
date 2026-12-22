@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import test from 'node:test';
 import app from '../src/app.js';
 
@@ -45,6 +46,27 @@ test('Vercel CORS: OPTIONS preflight and POST /api/auth/demo-login succeed from 
     assert.equal(meRes.status, 200);
     const meBody = await meRes.json();
     assert.ok(meBody.user?.id, 'Expected user object from /api/auth/me with guest token');
+
+    // simulate read-only serverless filesystem (EROFS) on /api/availability
+    const originalWrite = fs.writeFileSync;
+    fs.writeFileSync = () => {
+      const err = new Error('EROFS: read-only file system');
+      err.code = 'EROFS';
+      throw err;
+    };
+    try {
+      const availRes = await fetch(`${baseUrl}/api/availability`, {
+        headers: {
+          Origin: VERCEL_ORIGIN,
+          Authorization: `Bearer ${body.access_token}`,
+        },
+      });
+      assert.equal(availRes.status, 200);
+      const availBody = await availRes.json();
+      assert.ok(Array.isArray(availBody.periods), 'Expected periods array from /api/availability');
+    } finally {
+      fs.writeFileSync = originalWrite;
+    }
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

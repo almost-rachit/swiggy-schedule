@@ -1,4 +1,5 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
@@ -13,7 +14,9 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DEFAULT_DEMO_DB_PATH = path.resolve(__dirname, '../../data/demo-db.json');
+const DEFAULT_DEMO_DB_PATH = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'demo-db.json')
+  : path.resolve(__dirname, '../../data/demo-db.json');
 
 let demoDbPath = process.env.DEMO_DB_PATH || DEFAULT_DEMO_DB_PATH;
 let demoState = null;
@@ -98,20 +101,24 @@ function ensureDemoState() {
 function persistDemoState() {
   if (!demoState) return;
   const dir = path.dirname(demoDbPath);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
-  }
   demoWriteSeq += 1;
   const tmpPath = `${demoDbPath}.${process.pid}.${demoWriteSeq}.tmp`;
   const serialized = JSON.stringify(demoState, null, 2);
   try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
     fs.writeFileSync(tmpPath, serialized, 'utf-8');
     fs.renameSync(tmpPath, demoDbPath);
   } catch (err) {
     try {
       if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
     } catch {
-      // Ignore cleanup error
+      // ignore cleanup error
+    }
+    // fall back to in-memory state on read-only serverless filesystems
+    if (['EROFS', 'EACCES', 'ENOENT'].includes(err?.code)) {
+      return;
     }
     throw err;
   }

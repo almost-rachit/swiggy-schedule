@@ -60,7 +60,7 @@ export default function GroupMealsPage() {
   const [copiedSplit, setCopiedSplit] = useState(false);
   const [customizeMember, setCustomizeMember] = useState(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [newRoommateName, setNewRoommateName] = useState('');
+  const [newFriendName, setNewFriendName] = useState('');
   const [addingMember, setAddingMember] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [orderMode, setOrderMode] = useState('schedule'); // 'schedule' | 'order_now'
@@ -144,16 +144,16 @@ export default function GroupMealsPage() {
     showToast('Friend choice updated!', 'success');
   }
 
-  async function handleAddRoommate(e) {
+  async function handleAddFriend(e) {
     e.preventDefault();
-    if (!activeGroup || !newRoommateName.trim() || addingMember) return;
+    if (!activeGroup || !newFriendName.trim() || addingMember) return;
     setAddingMember(true);
     try {
       const res = await addGroupMemberApi(activeGroup.id, {
-        display_name: newRoommateName.trim(),
+        display_name: newFriendName.trim(),
       });
       replaceGroupInState(res.group);
-      setNewRoommateName('');
+      setNewFriendName('');
       showToast('Friend added to group!', 'success');
     } catch (err) {
       showToast(err?.message || 'Could not add friend.', 'error');
@@ -353,7 +353,7 @@ export default function GroupMealsPage() {
           </Card>
 
           <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
-            {/* Roommate Cards Column */}
+            {/* friend cards column */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-base font-bold text-savor-fg">Friend orders</h3>
@@ -458,13 +458,13 @@ export default function GroupMealsPage() {
                 })}
               </div>
 
-              {/* Quick Inline Add Roommate */}
+              {/* quick inline add friend */}
               <Card className="p-3.5">
-                <form onSubmit={handleAddRoommate} className="flex gap-2">
+                <form onSubmit={handleAddFriend} className="flex gap-2">
                   <input
                     type="text"
-                    value={newRoommateName}
-                    onChange={(e) => setNewRoommateName(e.target.value)}
+                    value={newFriendName}
+                    onChange={(e) => setNewFriendName(e.target.value)}
                     placeholder="Add friend name or Swiggy email..."
                     aria-label="New friend name"
                     className="h-10 flex-1 rounded-xl border border-savor-input bg-savor-surface px-3 text-sm text-savor-fg placeholder:text-savor-muted focus:border-savor-primary focus:outline-none focus:ring-2 focus:ring-savor-primary/20"
@@ -474,7 +474,7 @@ export default function GroupMealsPage() {
                     variant="secondary"
                     size="sm"
                     loading={addingMember}
-                    disabled={!newRoommateName.trim() || addingMember}
+                    disabled={!newFriendName.trim() || addingMember}
                     className="h-10 px-4"
                   >
                     <UserPlus className="h-4 w-4" aria-hidden="true" />
