@@ -21,7 +21,7 @@ const PARTNER_PERKS = [
   {
     id: 'perk-3',
     partner: 'Wok & Roll Hostel Kitchen',
-    offer: '₹30 off Roommate Group orders (3+)',
+    offer: '₹30 off Friends Group orders (3+)',
     tag: 'Group reward',
   },
 ];
@@ -62,8 +62,8 @@ export default function CampusRewardsPage() {
     },
     {
       id: 'ch-group',
-      title: 'Roommate Crew Bonus',
-      desc: 'Place 2 shared roommate orders with 3+ people.',
+      title: 'Friends Crew Bonus',
+      desc: 'Place 2 shared friend orders with 3+ people.',
       progress: 1,
       target: 2,
       reward: '₹50 split bonus',
@@ -86,7 +86,7 @@ export default function CampusRewardsPage() {
       <div>
         <h1 className="savor-page-title">Campus Rewards &amp; Community</h1>
         <p className="mt-1 text-sm text-savor-secondary">
-          Earn perks from everyday affordable meals, group orders, and roommate referrals.
+          Earn perks from everyday affordable meals, group orders, and friend referrals.
         </p>
       </div>
 
@@ -113,7 +113,7 @@ export default function CampusRewardsPage() {
             <Users className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
             Friends referred
           </div>
-          <div className="mt-1 text-xl font-bold text-savor-fg">2 roommates</div>
+          <div className="mt-1 text-xl font-bold text-savor-fg">2 friends</div>
           <p className="mt-0.5 text-xs text-savor-muted">₹100 credit earned</p>
         </Card>
       </section>
@@ -153,14 +153,14 @@ export default function CampusRewardsPage() {
         </div>
       </section>
 
-      {/* Roommate Referral Card */}
+      {/* Friends Referral Card */}
       <Card className="flex flex-wrap items-center justify-between gap-4 border-savor-softBorder bg-savor-softBg/45 p-5">
         <div className="flex items-start gap-3">
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-savor-surface text-savor-primary">
             <Gift className="h-5 w-5" aria-hidden="true" />
           </span>
           <div>
-            <h2 className="text-sm font-bold text-savor-fg">Invite roommates, both get ₹50</h2>
+            <h2 className="text-sm font-bold text-savor-fg">Invite friends, both get ₹50</h2>
             <p className="mt-0.5 text-xs text-savor-secondary">
               Share your Hostel Block B code. Credits apply automatically on their first scheduled meal.
             </p>

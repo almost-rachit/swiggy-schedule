@@ -56,7 +56,7 @@ export default function DishPhoto({
   className = 'h-16 w-16 rounded-xl',
   imgClassName = '',
   zoomOnHover = true,
-  loading = 'eager',
+  loading = 'lazy',
   children = null,
 }) {
   const resolvedSrc = src || getDishImageUrl(dish);

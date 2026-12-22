@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  ChevronDown,
   ChevronRight,
   Compass,
+  EyeOff,
   Gift,
   LogOut,
   MapPin,
@@ -25,6 +27,7 @@ export default function ProfilePage() {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   const { theme, toggleTheme, textSize, setTextSize } = useTheme();
+  const [hiddenOpen, setHiddenOpen] = useState(false);
   const isDark = theme === 'dark';
 
   const displayName = user?.name || 'Demo Student';
@@ -217,22 +220,42 @@ export default function ProfilePage() {
           <span className="flex-1">Campus Rewards &amp; Referrals</span>
           <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
         </Link>
-        <Link
-          to="/partner"
-          className="flex min-h-[52px] items-center gap-3.5 px-4 py-3 text-sm font-medium text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
+        <button
+          type="button"
+          aria-expanded={hiddenOpen}
+          onClick={() => setHiddenOpen((prev) => !prev)}
+          className="flex min-h-[52px] w-full items-center gap-3.5 px-4 py-3 text-left text-sm font-medium text-savor-muted transition-colors hover:bg-savor-subtle hover:text-savor-fg"
         >
-          <Store className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
-          <span className="flex-1">Restaurant Partner Portal</span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
-        </Link>
-        <Link
-          to="/impact"
-          className="flex min-h-[52px] items-center gap-3.5 px-4 py-3 text-sm font-medium text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
-        >
-          <Wrench className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
-          <span className="flex-1">Swiggy Impact &amp; MCP</span>
-          <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
-        </Link>
+          <EyeOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">Hidden</span>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+              hiddenOpen ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {hiddenOpen && (
+          <>
+            <Link
+              to="/partner"
+              className="flex min-h-[52px] items-center gap-3.5 bg-savor-subtle/50 px-6 py-3 text-sm font-medium text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
+            >
+              <Store className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
+              <span className="flex-1">Restaurant Partner Portal</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
+            </Link>
+            <Link
+              to="/impact"
+              className="flex min-h-[52px] items-center gap-3.5 bg-savor-subtle/50 px-6 py-3 text-sm font-medium text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
+            >
+              <Wrench className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
+              <span className="flex-1">Swiggy Impact &amp; MCP</span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
+            </Link>
+          </>
+        )}
 
         <button
           type="button"

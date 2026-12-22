@@ -67,7 +67,7 @@ export default function MemberPreferenceModal({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="customize-member-title" className="text-lg font-bold text-savor-fg">
-            Customize {member?.display_name || 'roommate'}
+            Customize {member?.display_name || 'friend'}
           </h2>
           <p className="mt-0.5 text-xs text-savor-secondary">
             Only dishes from {restaurantName} (single-restaurant order).

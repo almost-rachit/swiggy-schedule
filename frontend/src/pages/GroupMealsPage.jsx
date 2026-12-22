@@ -63,6 +63,7 @@ export default function GroupMealsPage() {
   const [newRoommateName, setNewRoommateName] = useState('');
   const [addingMember, setAddingMember] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [orderMode, setOrderMode] = useState('schedule'); // 'schedule' | 'order_now'
   const [celebrationKey, setCelebrationKey] = useState(0);
 
   const loadGroups = useCallback(async () => {
@@ -140,7 +141,7 @@ export default function GroupMealsPage() {
     if (!activeGroup) return;
     const res = await updateGroupMemberApi(activeGroup.id, memberId, patch);
     replaceGroupInState(res.group);
-    showToast('Roommate choice updated!', 'success');
+    showToast('Friend choice updated!', 'success');
   }
 
   async function handleAddRoommate(e) {
@@ -153,9 +154,9 @@ export default function GroupMealsPage() {
       });
       replaceGroupInState(res.group);
       setNewRoommateName('');
-      showToast('Roommate added to group!', 'success');
+      showToast('Friend added to group!', 'success');
     } catch (err) {
-      showToast(err?.message || 'Could not add roommate.', 'error');
+      showToast(err?.message || 'Could not add friend.', 'error');
     } finally {
       setAddingMember(false);
     }
@@ -166,9 +167,9 @@ export default function GroupMealsPage() {
     try {
       const res = await removeGroupMemberApi(activeGroup.id, memberId);
       replaceGroupInState(res.group);
-      showToast('Roommate removed.', 'info');
+      showToast('Friend removed.', 'info');
     } catch (err) {
-      showToast(err?.message || 'Could not remove roommate.', 'error');
+      showToast(err?.message || 'Could not remove friend.', 'error');
     }
   }
 
@@ -201,7 +202,7 @@ export default function GroupMealsPage() {
   if (loading) {
     return (
       <main className="mx-auto w-full max-w-5xl px-4 pt-6 sm:px-6 lg:px-8">
-        <LoadingState message="Loading roommate groups..." />
+        <LoadingState message="Loading friend groups..." />
       </main>
     );
   }
@@ -226,10 +227,37 @@ export default function GroupMealsPage() {
             Order together from one restaurant and split the bill to the exact rupee.
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          New group
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="group"
+            aria-label="Group order timing"
+            className="inline-flex rounded-full border border-savor-border bg-savor-subtle p-1"
+          >
+            {[
+              { id: 'schedule', label: 'Schedule' },
+              { id: 'order_now', label: 'Order now' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={orderMode === m.id}
+                onClick={() => setOrderMode(m.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                  orderMode === m.id
+                    ? 'bg-savor-surface text-savor-primary shadow-sm'
+                    : 'text-savor-secondary hover:text-savor-fg'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New group
+          </Button>
+        </div>
       </div>
 
       {/* Group Selector Pills */}
@@ -278,9 +306,15 @@ export default function GroupMealsPage() {
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-savor-secondary tabular-nums">
+                  {orderMode === 'order_now' && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-savor-softBg px-2.5 py-0.5 text-[11px] font-bold text-savor-softFg">
+                      <Clock className="h-3 w-3" aria-hidden="true" />
+                      Order now · ETA ~25 min
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1">
                     <Users className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
-                    {activeGroup.members.length} roommates
+                    {activeGroup.members.length} friends
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="inline-flex items-center gap-1">
@@ -322,7 +356,7 @@ export default function GroupMealsPage() {
             {/* Roommate Cards Column */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-savor-fg">Roommate orders</h3>
+                <h3 className="text-base font-bold text-savor-fg">Friend orders</h3>
                 <span className="text-xs text-savor-secondary tabular-nums">
                   {split.activeCount} ordering today
                 </span>
@@ -431,8 +465,8 @@ export default function GroupMealsPage() {
                     type="text"
                     value={newRoommateName}
                     onChange={(e) => setNewRoommateName(e.target.value)}
-                    placeholder="Add roommate name..."
-                    aria-label="New roommate name"
+                    placeholder="Add friend name or Swiggy email..."
+                    aria-label="New friend name"
                     className="h-10 flex-1 rounded-xl border border-savor-input bg-savor-surface px-3 text-sm text-savor-fg placeholder:text-savor-muted focus:border-savor-primary focus:outline-none focus:ring-2 focus:ring-savor-primary/20"
                   />
                   <Button
@@ -444,7 +478,7 @@ export default function GroupMealsPage() {
                     className="h-10 px-4"
                   >
                     <UserPlus className="h-4 w-4" aria-hidden="true" />
-                    Add roommate
+                    Add friend
                   </Button>
                 </form>
               </Card>

@@ -29,41 +29,83 @@ app.disable('x-powered-by');
 app.use(requestIdMiddleware);
 app.use(securityHeadersMiddleware);
 
-const allowedOrigins = env.allowedOrigins || [];
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://swiggy-schedule-frontend.vercel.app',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+];
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      const corsErr = new Error(`Origin not allowed by CORS policy: ${origin}`);
-      corsErr.statusCode = 403;
-      corsErr.code = 'CORS_FORBIDDEN';
-      return callback(corsErr);
-    },
-    credentials: true,
-    exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-RateLimit-Remaining'],
-  })
+function normalizeOrigin(value) {
+  return String(value || '').trim().replace(/\/+$/, '');
+}
+
+const allowedOrigins = Array.from(
+  new Set(
+    [
+      ...DEFAULT_ALLOWED_ORIGINS,
+      process.env.FRONTEND_URL,
+      ...(env.allowedOrigins || []),
+      ...String(process.env.ALLOWED_ORIGINS || '').split(','),
+    ]
+      .map(normalizeOrigin)
+      .filter(Boolean)
+  )
 );
+
+const corsOptions = {
+  origin(origin, callback) {
+    const clean = normalizeOrigin(origin);
+    if (!clean || allowedOrigins.includes(clean)) {
+      return callback(null, true);
+    }
+    const corsErr = new Error(`Origin not allowed by CORS policy: ${origin}`);
+    corsErr.statusCode = 403;
+    corsErr.code = 'CORS_FORBIDDEN';
+    return callback(corsErr);
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+  credentials: true,
+  exposedHeaders: ['X-Request-Id', 'Retry-After', 'X-RateLimit-Remaining'],
+  optionsSuccessStatus: 204,
+};
+
+app.use(cors(corsOptions));
+app.use((req, res, next) => {
+  if (req.method === 'OPTIONS') {
+    const origin = normalizeOrigin(req.headers.origin);
+    if (!origin || allowedOrigins.includes(origin)) {
+      if (origin) {
+        res.setHeader('Access-Control-Allow-Origin', origin);
+      }
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      return res.status(204).end();
+    }
+  }
+  return next();
+});
 app.use(express.json({ limit: '1mb' }));
 
 // Rate limiters (relaxed under NODE_ENV=test unless explicitly testing via middleware/env)
 const authRateLimiter = createRateLimiter({
   name: 'auth',
   windowMs: 60_000,
-  maxRequests: Number(process.env.AUTH_RATE_LIMIT_MAX || (env.nodeEnv === 'test' ? 1000 : 30)),
+  maxRequests: Number(process.env.AUTH_RATE_LIMIT_MAX || (env.nodeEnv === 'test' ? 1000 : 60)),
+  skip: (req) => req.method === 'OPTIONS',
 });
 const automationRunLimiter = createRateLimiter({
   name: 'automation-run',
   windowMs: 60_000,
-  maxRequests: Number(process.env.AUTOMATION_RATE_LIMIT_MAX || (env.nodeEnv === 'test' ? 1000 : 12)),
+  maxRequests: Number(process.env.AUTOMATION_RATE_LIMIT_MAX || (env.nodeEnv === 'test' ? 1000 : 30)),
+  skip: (req) => req.method === 'OPTIONS',
 });
 const apiRateLimiter = createRateLimiter({
   name: 'api',
   windowMs: 60_000,
-  maxRequests: Number(process.env.API_RATE_LIMIT_MAX || (env.nodeEnv === 'test' ? 2000 : 180)),
-  skip: (req) => req.path.startsWith('/health'),
+  maxRequests: Number(process.env.API_RATE_LIMIT_MAX || (env.nodeEnv === 'test' ? 2000 : 400)),
+  skip: (req) => req.method === 'OPTIONS' || req.path.startsWith('/health'),
 });
 
 app.use('/api', apiRateLimiter);

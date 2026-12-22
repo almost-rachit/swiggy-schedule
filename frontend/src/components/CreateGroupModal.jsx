@@ -14,6 +14,16 @@ const WEEKDAYS = [
   { id: 0, short: 'Sun' },
 ];
 
+function buildSuggestedGroupName(days = [], mealType = 'dinner') {
+  const dayLabel = days
+    .map((d) => WEEKDAYS.find((w) => w.id === d)?.short)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(' ');
+  const mealLabel = mealType === 'lunch' ? 'Lunch' : 'Dinner';
+  return dayLabel ? `${dayLabel} ${mealLabel} Squad` : `Campus ${mealLabel} Crew`;
+}
+
 export default function CreateGroupModal({
   open = false,
   onClose,
@@ -21,26 +31,31 @@ export default function CreateGroupModal({
   catalogue = [],
   onCreate,
 }) {
-  const [name, setName] = useState('');
+  const [hasCustomName, setHasCustomName] = useState(false);
+  const [name, setName] = useState(() => buildSuggestedGroupName([1, 3, 5], 'dinner'));
   const [restaurantId, setRestaurantId] = useState(restaurants[0]?.id || '');
   const [mealType, setMealType] = useState('dinner');
   const [time, setTime] = useState('20:30');
   const [days, setDays] = useState([1, 3, 5]);
   const [campusBatch, setCampusBatch] = useState(true);
-  const [roommates, setRoommates] = useState('Arjun, Dev');
+  const [friends, setFriends] = useState('Arjun, Dev');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   const effectiveRestId = restaurantId || restaurants[0]?.id || '';
 
   function toggleDay(dayId) {
-    setDays((prev) =>
-      prev.includes(dayId)
+    setDays((prev) => {
+      const next = prev.includes(dayId)
         ? prev.length > 1
           ? prev.filter((d) => d !== dayId)
           : prev
-        : [...prev, dayId]
-    );
+        : [...prev, dayId];
+      if (!hasCustomName) {
+        setName(buildSuggestedGroupName(next, mealType));
+      }
+      return next;
+    });
   }
 
   async function handleSubmit(e) {
@@ -52,7 +67,7 @@ export default function CreateGroupModal({
     setSaving(true);
     setError('');
     try {
-      const memberNames = roommates
+      const memberNames = friends
         .split(',')
         .map((n) => n.trim())
         .filter(Boolean);
@@ -65,7 +80,8 @@ export default function CreateGroupModal({
         campus_batch: campusBatch,
         member_names: memberNames,
       });
-      setName('');
+      setHasCustomName(false);
+      setName(buildSuggestedGroupName(days, mealType));
       onClose();
     } catch (err) {
       setError(err?.message || 'Could not create group.');
@@ -85,7 +101,7 @@ export default function CreateGroupModal({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 id="create-group-title" className="text-lg font-bold text-savor-fg">
-            New roommate group
+            New Swiggy Friends group
           </h2>
           <p className="mt-0.5 text-xs text-savor-secondary">
             Pick one restaurant so everyone splits a single delivery.
@@ -112,8 +128,11 @@ export default function CreateGroupModal({
             id="group-name-input"
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="e.g., Exam Night Crew"
+            onChange={(e) => {
+              setHasCustomName(true);
+              setName(e.target.value);
+            }}
+            placeholder="Mon Wed Fri Dinner Squad"
             className="h-10 w-full rounded-xl border border-savor-input bg-savor-surface px-3 text-sm text-savor-fg placeholder:text-savor-muted focus:border-savor-primary focus:outline-none focus:ring-2 focus:ring-savor-primary/20"
           />
         </div>
@@ -229,16 +248,16 @@ export default function CreateGroupModal({
 
         <div className="space-y-1.5">
           <label
-            htmlFor="group-roommates-input"
+            htmlFor="group-friends-input"
             className="block text-xs font-semibold uppercase tracking-wide text-savor-secondary"
           >
-            Roommates (comma separated)
+            Swiggy Friends (comma separated)
           </label>
           <input
-            id="group-roommates-input"
+            id="group-friends-input"
             type="text"
-            value={roommates}
-            onChange={(e) => setRoommates(e.target.value)}
+            value={friends}
+            onChange={(e) => setFriends(e.target.value)}
             placeholder="e.g., Arjun, Dev, Sid"
             className="h-10 w-full rounded-xl border border-savor-input bg-savor-surface px-3 text-sm text-savor-fg placeholder:text-savor-muted focus:border-savor-primary focus:outline-none focus:ring-2 focus:ring-savor-primary/20"
           />

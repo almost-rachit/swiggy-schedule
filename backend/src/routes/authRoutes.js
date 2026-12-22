@@ -142,21 +142,39 @@ router.post('/login', async (req, res, next) => {
 });
 
 router.post('/demo-login', async (_req, res) => {
-  if (!env.isDemoMode) {
-    return res.status(403).json({
-      error: 'Forbidden',
-      message: 'Instant demo login is disabled when Supabase Auth is active',
+  const guestFallback = {
+    id: DEMO_USER_ID,
+    name: 'Rachit (Guest)',
+    email: 'guest@swiggy-schedule.local',
+  };
+
+  if (env.isDemoMode) {
+    const profile = (await scheduleStore.getProfileById(DEMO_USER_ID)) || guestFallback;
+    const token = issueDemoToken({
+      ...profile,
+      name: profile.name === 'Demo Student' ? 'Rachit (Guest)' : profile.name,
+    });
+    return res.json({
+      user: {
+        id: profile.id,
+        name: profile.name === 'Demo Student' ? 'Rachit (Guest)' : profile.name,
+        email: profile.email,
+        is_guest: true,
+      },
+      access_token: token,
+      mode: 'demo',
     });
   }
-  const profile = await scheduleStore.getProfileById(DEMO_USER_ID);
-  if (!profile) {
-    return res.status(404).json({ error: 'Not Found', message: 'Demo profile unavailable' });
-  }
-  const token = issueDemoToken(profile);
+
+  // Live Supabase mode: issue isolated guest token without touching real accounts
+  const token = issueDemoToken(guestFallback);
   return res.json({
-    user: { id: profile.id, name: profile.name, email: profile.email },
+    user: {
+      ...guestFallback,
+      is_guest: true,
+    },
     access_token: token,
-    mode: 'demo',
+    mode: 'guest',
   });
 });
 

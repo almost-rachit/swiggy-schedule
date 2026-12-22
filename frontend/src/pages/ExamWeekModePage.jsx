@@ -68,6 +68,7 @@ export default function ExamWeekModePage() {
       return false;
     }
   });
+  const [orderMode, setOrderMode] = useState('schedule'); // 'schedule' | 'order_now'
 
   function toggleExamMode() {
     const next = !examModeOn;
@@ -125,23 +126,51 @@ export default function ExamWeekModePage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          role="switch"
-          aria-checked={examModeOn}
-          onClick={toggleExamMode}
-          className={`inline-flex min-h-[42px] items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-bold transition-colors ${
-            examModeOn
-              ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
-              : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
-          }`}
-        >
-          <Moon className="h-4 w-4 shrink-0 text-savor-primary" aria-hidden="true" />
-          <span>Exam-Week Mode: {examModeOn ? 'On' : 'Off'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div
+            role="group"
+            aria-label="Order timing"
+            className="inline-flex rounded-full border border-savor-border bg-savor-subtle p-1"
+          >
+            {[
+              { id: 'schedule', label: 'Schedule' },
+              { id: 'order_now', label: 'Order now' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={orderMode === m.id}
+                onClick={() => setOrderMode(m.id)}
+                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${
+                  orderMode === m.id
+                    ? 'bg-savor-surface text-savor-primary shadow-sm'
+                    : 'text-savor-secondary hover:text-savor-fg'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={examModeOn}
+            onClick={toggleExamMode}
+            className={`inline-flex min-h-[42px] items-center gap-2.5 rounded-full border px-4 py-2 text-xs font-bold transition-colors ${
+              examModeOn
+                ? 'border-savor-softBorder bg-savor-softBg text-savor-softFg'
+                : 'border-savor-border bg-savor-surface text-savor-secondary hover:bg-savor-subtle'
+            }`}
+          >
+            <Moon className="h-4 w-4 shrink-0 text-savor-primary" aria-hidden="true" />
+            <span>Exam-Week Mode: {examModeOn ? 'On' : 'Off'}</span>
+          </button>
+        </div>
       </div>
 
-      {/* Study Routine Quick-Schedule Slots */}
+      {/* Study Routine Quick-Schedule Slots (hidden in Order now mode) */}
+      {orderMode === 'schedule' ? (
       <section aria-label="Study routine slots" className="space-y-3">
         <h2 className="text-base font-bold text-savor-fg">Schedule around your study routine</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -177,6 +206,15 @@ export default function ExamWeekModePage() {
           })}
         </div>
       </section>
+      ) : (
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-savor-softBorder bg-savor-softBg/45 px-4 py-3 text-xs">
+          <span className="inline-flex items-center gap-2 font-bold text-savor-fg">
+            <Zap className="h-4 w-4 text-savor-primary" aria-hidden="true" />
+            Immediate late-night delivery · ETA 20 to 30 min to Hostel Block B
+          </span>
+          <span className="text-savor-secondary">Pick any dish below to order right away</span>
+        </Card>
+      )}
 
       {/* Open Late Partner Kitchens */}
       {openLateKitchens.length > 0 && (
@@ -258,11 +296,15 @@ export default function ExamWeekModePage() {
                   </span>
                   <Button
                     size="sm"
-                    onClick={() =>
-                      navigate(`/create-schedule?dish=${encodeURIComponent(dish.id)}`)
-                    }
+                    onClick={() => {
+                      if (orderMode === 'order_now') {
+                        showToast(`Added ${dish.name} (₹${dish.totalPayable}) for immediate delivery.`, 'success');
+                      } else {
+                        navigate(`/create-schedule?dish=${encodeURIComponent(dish.id)}`);
+                      }
+                    }}
                   >
-                    Schedule
+                    {orderMode === 'order_now' ? 'Order now' : 'Schedule'}
                   </Button>
                 </div>
               </div>

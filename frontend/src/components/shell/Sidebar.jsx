@@ -1,11 +1,13 @@
-import React from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
   BellRing,
   CalendarDays,
   CalendarRange,
+  ChevronDown,
   Compass,
   Cpu,
+  EyeOff,
   Gift,
   History,
   Home,
@@ -21,6 +23,13 @@ export default function Sidebar({
   tabBiteStates = {},
   onTabBite,
 }) {
+  const { pathname } = useLocation();
+  const isHiddenRoute = pathname.startsWith('/partner') || pathname.startsWith('/impact');
+  const [hiddenOpen, setHiddenOpen] = useState(isHiddenRoute);
+
+  useEffect(() => {
+    if (isHiddenRoute) setHiddenOpen(true);
+  }, [isHiddenRoute]);
   const primaryLinks = [
     { tabKey: 'overview', to: '/', label: 'Overview', icon: Home, end: true },
     { tabKey: 'schedule', to: '/schedules', label: 'My schedule', icon: CalendarDays },
@@ -118,34 +127,56 @@ export default function Sidebar({
         {secondaryLinks.map(renderLink)}
       </nav>
 
-      {/* Quiet bottom section: Partner Portal & Swiggy Impact & MCP */}
-      <div className="mt-auto space-y-1 border-t border-savor-border pt-3">
-        <NavLink
-          to="/partner"
-          className={({ isActive }) =>
-            `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
-              isActive
-                ? 'bg-savor-activeBg text-savor-activeFg'
-                : 'text-savor-muted hover:bg-savor-subtle hover:text-savor-fg'
-            }`
-          }
+      {/* Quiet collapsed-by-default Hidden section */}
+      <div className="mt-auto border-t border-savor-border pt-3">
+        <button
+          type="button"
+          aria-expanded={hiddenOpen}
+          onClick={() => setHiddenOpen((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-savor-muted transition-colors hover:bg-savor-subtle hover:text-savor-fg"
         >
-          <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Partner Portal</span>
-        </NavLink>
-        <NavLink
-          to="/impact"
-          className={({ isActive }) =>
-            `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
-              isActive
-                ? 'bg-savor-activeBg text-savor-activeFg'
-                : 'text-savor-muted hover:bg-savor-subtle hover:text-savor-fg'
-            }`
-          }
-        >
-          <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Swiggy Impact &amp; MCP</span>
-        </NavLink>
+          <span className="inline-flex items-center gap-2">
+            <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Hidden</span>
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 shrink-0 transition-transform duration-200 ${
+              hiddenOpen ? 'rotate-180' : ''
+            }`}
+            aria-hidden="true"
+          />
+        </button>
+
+        {hiddenOpen && (
+          <div className="mt-1 space-y-1 pl-2">
+            <NavLink
+              to="/partner"
+              className={({ isActive }) =>
+                `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-savor-activeBg text-savor-activeFg'
+                    : 'text-savor-muted hover:bg-savor-subtle hover:text-savor-fg'
+                }`
+              }
+            >
+              <Store className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Partner Portal</span>
+            </NavLink>
+            <NavLink
+              to="/impact"
+              className={({ isActive }) =>
+                `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                  isActive
+                    ? 'bg-savor-activeBg text-savor-activeFg'
+                    : 'text-savor-muted hover:bg-savor-subtle hover:text-savor-fg'
+                }`
+              }
+            >
+              <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Swiggy Impact &amp; MCP</span>
+            </NavLink>
+          </div>
+        )}
       </div>
     </aside>
   );

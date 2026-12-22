@@ -120,20 +120,21 @@ export default function LoginPage() {
           </Button>
         </form>
 
-        {isDemoMode && (
-          <div className="mt-4 border-t border-savor-border pt-4">
-            <Button
-              variant="secondary"
-              size="lg"
-              disabled={submitting}
-              onClick={handleDemoLogin}
-              className="w-full bg-savor-subtle"
-            >
-              <Sparkles className="h-4 w-4 text-savor-primary" aria-hidden="true" />
-              Continue as Demo Student
-            </Button>
-          </div>
-        )}
+        <div className="mt-4 border-t border-savor-border pt-4">
+          <Button
+            variant="secondary"
+            size="lg"
+            disabled={submitting}
+            onClick={handleDemoLogin}
+            className="w-full bg-savor-subtle"
+          >
+            <Sparkles className="h-4 w-4 text-savor-primary" aria-hidden="true" />
+            {isDemoMode ? 'Continue as guest' : 'Continue as guest'}
+          </Button>
+          <p className="mt-1.5 text-center text-[11px] text-savor-muted">
+            Explore as Rachit (Guest) with sample campus meals.
+          </p>
+        </div>
 
         <p className="mt-5 text-center text-xs text-savor-secondary">
           New to Swiggy Scheduled Meals?{' '}
