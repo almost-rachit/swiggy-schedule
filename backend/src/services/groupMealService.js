@@ -180,12 +180,12 @@ export async function createGroupForUser(userId, payload = {}, { dbClient } = {}
     },
   ];
 
-  initialNames.forEach((roommateName, idx) => {
+  initialNames.forEach((friendName, idx) => {
     const dish = restaurantDishes[(idx + 1) % restaurantDishes.length];
     membersToCreate.push({
       user_id: null,
-      display_name: roommateName,
-      avatar_seed: getAvatarSeed(roommateName),
+      display_name: friendName,
+      avatar_seed: getAvatarSeed(friendName),
       dietary_preference: 'veg',
       spice_level: 'medium',
       custom_note: '',
@@ -259,7 +259,7 @@ export async function addMemberToGroup(userId, groupId, payload = {}, { dbClient
   }
   const displayName = sanitizeText(payload.display_name, 40);
   if (!displayName) {
-    throw new ValidationError('Roommate name is required.');
+    throw new ValidationError('Friend name is required.');
   }
 
   const catalogue = await swiggyMcpService.searchRestaurantsAndMenu({ userId });
@@ -320,7 +320,7 @@ export async function updateMemberInGroup(
   }
   const existingMember = (group.members || []).find((m) => m.id === memberId);
   if (!existingMember) {
-    throw new ValidationError('Roommate not found in this group', 404);
+    throw new ValidationError('Friend not found in this group', 404);
   }
 
   const catalogue = await swiggyMcpService.searchRestaurantsAndMenu({ userId });
@@ -373,7 +373,7 @@ export async function removeMemberFromGroup(userId, groupId, memberId, { dbClien
   }
   const member = (group.members || []).find((m) => m.id === memberId);
   if (!member) {
-    throw new ValidationError('Roommate not found in this group', 404);
+    throw new ValidationError('Friend not found in this group', 404);
   }
   if (member.user_id && member.user_id === userId) {
     throw new ValidationError('Cannot remove the group owner.', 400);
@@ -396,7 +396,7 @@ export async function confirmGroupOrder(userId, groupId, { now = new Date(), dbC
   const activeMembers = enriched.split.members.filter((m) => !m.is_skipped);
 
   if (activeMembers.length === 0) {
-    throw new ValidationError('All roommates are skipped. At least 1 meal is required.');
+    throw new ValidationError('All friends are skipped. At least 1 meal is required.');
   }
 
   // Verify every active member's dish via Swiggy MCP
