@@ -1,247 +1,161 @@
-# 🍱 Swiggy Scheduled Meals
+# Swiggy Schedule
 
-### Plan once. Confirm daily.
+**Plan once. Confirm daily.**
 
-An AI-powered scheduled food ordering experience designed for India's college students, hostel residents, PG communities and busy professionals.
+A student-first recurring meal scheduler, group ordering companion, and nutrition-aware food planner built for India's college campuses and hostels.
 
----
+- **Live App:** https://swiggy-schedule-frontend.vercel.app
+- **Live API Health:** https://swiggy-schedule.vercel.app/api/health
+- **Submission Deck (PDF):** [submission/FFT2_Business_Case.pdf](submission/FFT2_Business_Case.pdf) (5 slides, built via `npm run pdf:deck`)
 
-## 📸 Product Showcase
-
-### 1. Dashboard — Your meals, organized
-
-See upcoming meals, scheduled orders, confirmation status and weekly progress in one place.
-
-![Swiggy Scheduled Meals Dashboard](docs/screenshots/dashboard.png)
-
-### 2. Create Your Meal Schedule
-
-Choose weekdays, lunch or dinner, preferred delivery time, Fixed Food or AI Food, and payment preference.
-
-![Create Meal Schedule](docs/screenshots/create-schedule.png)
-
-### 3. Monthly Meal Calendar
-
-Visualize your planned meals, active schedules and upcoming confirmations through a monthly calendar.
-
-![Monthly Meal Calendar](docs/screenshots/monthly-calendar.png)
-
-### 4. Smart Notifications & Confirmations
-
-Receive meal reminders and retain control through Confirm and Skip actions.
-
-![Meal Confirmation Notifications](docs/screenshots/notifications.png)
+> **Quick Test for Judges:** Open the live app and click **Continue as guest** on the Sign In screen to explore immediately as `Rachit (Guest)` without creating an account.
 
 ---
 
-## 💡 The Problem
+## Product Showcase
 
-For students living in hostels and PGs, deciding what to eat every day becomes repetitive.
+### 1. Sign In & Instant Guest Access
+Clean Savor-styled login with real Supabase authentication plus one-click guest access (`Rachit (Guest)`).
 
-- Mess food can become monotonous.
-- Students have limited food budgets.
-- Ordering the same meals repeatedly takes time.
-- Remembering to order every day is inconvenient.
+![Swiggy Schedule Sign In](docs/screenshots/01-login.png)
 
-What if users could plan their meals once and let an intelligent system handle preparation and reminders?
+### 2. Overview Dashboard (Desktop)
+Focused daily home view with remaining budget, meals lined up, quick actions, and a collapsible `Hidden` sidebar section keeping secondary views tucked away.
 
-## 🚀 Our Solution
+![Swiggy Schedule Desktop Dashboard](docs/screenshots/02-dashboard.png)
 
-**Swiggy Scheduled Meals** introduces proactive meal planning into the food ordering experience.
+### 3. Schedule Builder
+Step-by-step recurring schedule builder with 1-tap college routine presets, Fixed Food or AI Food mode, live weekly/monthly cost estimates, campus batch delivery savings, and holiday-aware upcoming dates.
 
-Users can:
-- Create recurring meal schedules.
-- Select specific weekdays and meal times.
-- Choose Fixed Food or AI Pick.
-- Set personalized food budgets.
-- Receive scheduled notifications.
-- Confirm or skip every meal.
+![Swiggy Schedule Builder](docs/screenshots/03-schedule-builder.png)
 
-The system prepares the cart automatically, but users retain control over every order.
+### 4. Fixed Menu & Interactive Macro Breakdown
+Full food-photo campus catalogue with search, dietary/budget filters, and clickable macro pills that expand inline (`kcal = Calories · P = Protein · C = Carbs · F = Fat`).
 
-## ✨ Core Features
+![Swiggy Schedule Fixed Menu and Macro Popover](docs/screenshots/05-macro-popover.png)
 
-### 📅 Smart Meal Scheduling
-- Recurring weekday schedules.
-- Lunch and dinner planning.
-- Custom delivery times and time zones.
-- Schedule editing and management.
-- Weekly and monthly calendar views.
+### 5. Group Meals & Bill Splitting
+Order together from one restaurant with a `Schedule` | `Order now` segmented toggle, Swiggy Friends invites, and exact rupee splits.
 
-### 🤖 AI-Powered Meal Recommendations
-- Personalized meal suggestions.
-- Budget-aware recommendations.
-- Veg and Non-Veg preferences.
-- Cuisine preferences.
-- Food variety controls.
-- Disliked food exclusions.
-- Deterministic fallback when AI is unavailable.
+![Swiggy Schedule Group Meals](docs/screenshots/04-group-orders.png)
 
-### 💰 Flexible Budget Management
-- Customizable daily food budget.
-- Budget presets.
-- Item price, delivery fee and platform fee calculation.
-- Total payable validation.
+### 6. Mobile Experience (`390x844`)
+App-like responsive layout with sticky mobile top bar, 4-tab bottom navigation (`Home`, `Schedule`, `Orders`, `Profile`), and full desktop-to-mobile feature parity.
 
-### 🍛 Two Food Selection Modes
+<p align="center">
+  <img src="docs/screenshots/06-mobile-dashboard.png" alt="Mobile Dashboard" width="280" />
+  &nbsp;&nbsp;&nbsp;
+  <img src="docs/screenshots/07-mobile-group-orders.png" alt="Mobile Group Meals" width="280" />
+</p>
 
-**Fixed Food:** Repeat a selected meal on scheduled days.
+---
 
-**AI Pick:** Let AI recommend meals based on budget and preferences.
+## Core Features
 
-### ⚙️ Automation Engine
-- Automatic occurrence generation.
-- Scheduled cart preparation.
-- Notification scheduling.
-- Confirmation deadline management.
-- Automatic expiry of unanswered requests.
-- Retry and recovery mechanisms.
-- Duplicate execution protection.
+- **Recurring Fixed & AI Schedules:** Pick weekdays, lunch/dinner slots, IST delivery times, start/end dates or ongoing plans, and 1-tap college presets (`Weekday Class Lunch`, `Hostel Mess-Skip`, `Late-Night Study`, `Exam Week Autopilot`).
+- **Smart Meal Discovery & Macro Pills:** Browse photo-backed campus dishes with spice, dietary, and price filters, AI-assisted recommendations with deterministic fallback, and clickable macro legend pills.
+- **Group Orders & Friend Splits:** Create shared orders from a single restaurant, invite friends on Swiggy, switch between `Schedule` and `Order now`, and split totals per person to the exact rupee.
+- **Exam & Late-Night Mode:** Quick study-routine meal slots (`Before 9 AM Revision`, `4:30 PM Study Break`, `11:30 PM Late-Night Fuel`, `1:00 AM All-Nighter`) with late-night kitchen picks and `Schedule` | `Order now` toggle.
+- **Budget & Wastage Prevention:** Daily, weekly, and monthly budget caps, 4-slot meal allocation, hostel availability calendar, holiday detection, and date-range pause with auto-resume.
+- **Confirmations, Automation & Notifications:** Confirm-before-order workflow, 1-tap confirm all, opt-in auto-confirm, skip/unskip persistence, in-app notification center, and browser Web Push support.
+- **Partner Portal & Swiggy Impact / MCP:** Discreetly grouped inside the collapsible `Hidden` sidebar section along with `Under the Hood` architecture details.
 
-### 🔔 Smart Notifications
-- In-app notification centre.
-- Browser Web Push.
-- Pending confirmation alerts.
-- Upcoming meal reminders.
-- Confirm and Skip actions.
+---
 
-### 📊 Dashboard & Order History
-- Weekly overview.
-- Monthly calendar.
-- Active meal plans.
-- Upcoming meals.
-- Confirmation status.
-- Order history.
-
-## 🔄 How It Works
+## Architecture
 
 ```mermaid
-flowchart TD
-    A[Create Meal Schedule] --> B[Select Weekdays and Time]
-    B --> C{Food Selection Mode}
-    C -->|Fixed Food| D[Choose Meal]
-    C -->|AI Pick| E[AI Recommendation]
-    D --> F[Generate Occurrence]
-    E --> F
-    F --> G[Automation Prepares Cart]
-    G --> H[Send Notification]
-    H --> I{User Response}
-    I -->|Confirm| J[Simulated Order Execution]
-    I -->|Skip| K[Mark as Skipped]
-    I -->|No Response| L[Automatic Expiry]
-    J --> M[Update Order History]
-    K --> M
-    L --> M
+flowchart LR
+    U[Browser / Mobile] --> FE[Vite + React on Vercel<br/>swiggy-schedule-frontend.vercel.app]
+    FE -->|/api/* Rewrite Proxy| BE[Express Serverless on Vercel<br/>swiggy-schedule.vercel.app]
+    BE --> DB[(Supabase Postgres<br/>23 SQL Migrations, RLS & Explicit Grants)]
+    BE --> AUTH[Supabase Auth + Stateless HMAC Guest Tokens]
+    BE --> AI[Google Gemini API<br/>with Deterministic Fallback]
+    BE --> MCP[Swiggy Food MCP Adapter<br/>Deterministic Sandbox / Live URL]
 ```
 
-## 🛠️ Technology Stack
+- **Frontend:** React 19, Vite, Tailwind CSS, Lucide icons, custom Savor design tokens (light and dark mode), deployed on Vercel with `/api/:path*` proxy rewrite in `frontend/vercel.json`.
+- **Backend:** Node.js, Express serverless entrypoint (`backend/api/index.js` + `backend/vercel.json`), strict CORS preflight handling, stateless HMAC guest tokens (`demo.*`), security headers, rate limiting, and `/tmp` fallback for read-only serverless filesystems.
+- **Database:** Supabase PostgreSQL with 23 idempotent migrations (`001` through `023`), Row Level Security (RLS), and explicit least-privilege table grants (`023_explicit_table_grants.sql`).
 
-| Layer | Technology |
+---
+
+## Verification Summary
+
+| Check | Result |
 |---|---|
-| Frontend | React.js, Vite |
-| Backend | Node.js, Express.js |
-| Database Integration | Supabase PostgreSQL |
-| AI | Google Gemini |
-| Automation | Node.js Worker |
-| Notifications | Web Push API, VAPID |
-| Hosting Plan | Vercel + Render |
+| Backend Test Suite (`DEMO_MODE=true TZ=UTC npm test`) | `102/102` passing (`0` failed) |
+| Database Migrations (`supabase/migrations/`) | `23` migrations verified (`MIGRATIONS_OK`) |
+| Frontend ESLint (`cd frontend && npm run lint`) | `0` errors (`5` pre-existing `react-refresh/only-export-components` warnings) |
+| Frontend Production Build (`cd frontend && npm run build`) | Clean build, all chunks under `500 kB` |
+| Live Health Check (`GET /api/health`) | `200 OK` (`mode: "supabase"`, `supabaseConfigured: true`) |
+| Live Security Probes | `401` on unauthenticated & tampered HMAC tokens; `204` CORS preflight |
+| Live Burst Stability | `15/15` parallel requests returned `200` (zero `429`s) |
+| Copy & Repo Hygiene | `0` em-dashes, `0` en-dashes, `0` legacy terminology strings, `0` `.DS_Store` files |
 
-## 🧪 Testing & Verification
+---
 
-Latest reported development verification:
+## Project Structure
 
-- Backend tests: **85/85 passed**
-- Frontend production build: **Passed**
-- Automated Playwright E2E suite: **Passed**
-- Worker restart and idempotency: **Passed**
-- Confirm, Skip and expiry safety: **Passed**
+```text
+.
+├── backend/              # Express API, services, automation engine, Vercel serverless entry
+├── docs/screenshots/     # Live 2x screenshots captured from production deployment
+├── e2e/                  # Playwright E2E tests
+├── frontend/             # Vite + React app, Savor design system, Vercel rewrite config
+├── submission/           # FFT 2.0 5-slide HTML source, PDF exporter, and FFT2_Business_Case.pdf
+├── supabase/migrations/  # 23 idempotent SQL migrations (schema, RLS, explicit grants)
+├── DEPLOYMENT.md         # Deployment runbook
+└── package.json          # Root E2E and PDF export scripts
+```
 
-## 🎯 Target Audience
+---
 
-**Primary:** College students, hostel residents and PG residents.
-
-**Secondary:** Working professionals and people who prefer structured meal planning.
-
-## 📈 Potential Business Value
-
-- Increased recurring order frequency.
-- Improved customer retention.
-- Personalized food recommendations.
-- Better demand predictability for restaurants.
-- Reduced daily ordering friction.
-
-These are product hypotheses to validate through user research and pilots.
-
-## 🔮 Future Scope
-
-- Native Swiggy ordering integration.
-- Real checkout and payment integration.
-- Restaurant availability synchronization.
-- Group meal scheduling.
-- Advanced AI personalization.
-- Production-grade multi-user infrastructure.
-
-## ⚠️ Prototype Scope & Competition Compliance
-
-This is a private competition prototype built for **Swiggy Food for Thought 2.0**. Restaurant discovery and cart handoff run through the Swiggy Food MCP JSON-RPC adapter in deterministic sandbox mode (with optional live `SWIGGY_MCP_URL` transport), and order execution is simulated — no real payments are charged. Keep private and do not publish or showcase publicly without prior Swiggy approval.
-
-## 🚀 Getting Started
+## Local Development
 
 ### Prerequisites
-- Node.js
+- Node.js 20+
 - npm
-- Git
 
-### Project directory setup
-
-```bash
-cd Swiggy-AutoPilot--main
-```
-
-### Backend
-
+### 1. Backend
 ```bash
 cd backend
 npm install
 npm start
 ```
 
-### Frontend
-
-Open another terminal:
-
+### 2. Frontend
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
 
-### Run backend tests
-
+### 3. Tests & Builds
 ```bash
-cd backend
-DEMO_MODE=true GEMINI_API_KEY="" npm test
+# Backend tests (isolated demo mode, UTC timezone)
+cd backend && DEMO_MODE=true TZ=UTC npm test
+
+# Frontend lint and production build
+cd frontend && npm run lint && npm run build
+
+# End-to-end tests
+npm run test:e2e
+
+# Export 5-slide Business Case PDF
+npm run pdf:deck
 ```
 
-### Build frontend
+For environment variables and deployment setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
-```bash
-cd frontend
-npm run build
-```
+---
 
-For environment configuration and deployment instructions, see [DEPLOYMENT.md](DEPLOYMENT.md).
+## Prototype Scope & Compliance
 
-## 🏆 Hackathon Project
-
-**Swiggy Food for Thought 2.0**
-
-Our idea: Make food ordering proactive through AI-powered meal selection, recurring schedules and user-controlled automation.
+Swiggy Schedule is a private competition prototype built for **Swiggy Food for Thought 2.0**. Restaurant discovery and cart handoff use a Swiggy Food MCP JSON-RPC adapter with deterministic sandbox fallback (or optional live `SWIGGY_MCP_URL`). Order placement is simulated with no real charges. Real Supabase accounts are strictly isolated from guest sessions (`Rachit (Guest)`).
 
 ---
 
 <p align="center">
   <b>Plan once. Confirm daily.</b>
-  <br/>
-  Making everyday food ordering smarter.
 </p>
