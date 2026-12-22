@@ -319,6 +319,17 @@ test('Hardening: POST /api/schedules as Rachit (Guest) returns 201 even when DEM
     const confirmBody = await confirmRes.json();
     assert.equal(confirmBody.occurrence?.status, 'confirmed');
 
+    // Cancel an already confirmed order and verify status + ₹0 restored history total
+    const cancelRes = await fetch(`${baseUrl}/api/confirmations/${occs[0].id}/cancel`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    assert.equal(cancelRes.status, 200);
+    const cancelBody = await cancelRes.json();
+    assert.equal(cancelBody.occurrence?.status, 'cancelled');
+    assert.equal(cancelBody.history?.total_amount, 0);
+
     const skipRes = await fetch(`${baseUrl}/api/confirmations/${occs[1].id}/skip`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },

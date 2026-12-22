@@ -38,6 +38,7 @@ export default function OrderHistoryPage() {
     historyLoading,
     historyError,
     refreshOrderHistory,
+    cancelOrder,
     getCatalogueItemById,
     setSelectedFixedFoodId,
     showToast,
@@ -362,16 +363,28 @@ export default function OrderHistoryPage() {
                     </div>
 
                     {isConfirmed && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setTrackingOrderId((prev) => (prev === order.id ? null : order.id))
-                        }
-                      >
-                        <Truck className="h-3.5 w-3.5" aria-hidden="true" />
-                        {isTrackingOpen ? 'Hide track' : 'Track'}
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setTrackingOrderId((prev) => (prev === order.id ? null : order.id))
+                          }
+                        >
+                          <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                          {isTrackingOpen ? 'Hide track' : 'Track'}
+                        </Button>
+                        {order.scheduled_order_id && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => cancelOrder(order.scheduled_order_id)}
+                            className="text-savor-errorFg hover:bg-savor-errorBg"
+                          >
+                            Cancel
+                          </Button>
+                        )}
+                      </>
                     )}
 
                     {order.food_item_id && (

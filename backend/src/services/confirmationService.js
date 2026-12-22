@@ -612,6 +612,62 @@ export async function unskipOccurrence(userId, occurrenceId, { now = new Date() 
   }
 }
 
+export async function cancelOccurrence(userId, occurrenceId) {
+  if (!lockAdapter.acquire(occurrenceId)) {
+    throw new ValidationError('Action already in progress for this occurrence', 409);
+  }
+
+  try {
+    const occ = await scheduleStore.getOccurrenceById(occurrenceId, userId);
+    if (!occ) {
+      throw new ValidationError('Scheduled occurrence not found', 404);
+    }
+    if (occ.status === 'cancelled') {
+      throw new ValidationError('Order is already cancelled', 409);
+    }
+
+    const updated = await scheduleStore.updateOccurrenceIfStatus(
+      occ.id,
+      ['confirmed', 'pending_confirmation', 'unavailable', 'skipped'],
+      {
+        status: 'cancelled',
+        lifecycle_stage: 'SKIPPED',
+        execution_error: null,
+      }
+    );
+    if (!updated) {
+      throw new ValidationError('Occurrence state changed concurrently before cancel', 409);
+    }
+
+    const food = occ.food_item_id
+      ? await scheduleStore.getFoodItemById(occ.food_item_id)
+      : null;
+
+    const history = await scheduleStore.upsertOrderHistory({
+      user_id: userId,
+      scheduled_order_id: occ.id,
+      food_item_id: occ.food_item_id,
+      food_name_snapshot: food?.name || 'Scheduled Meal',
+      restaurant_name_snapshot: food?.restaurant_name || 'Partner Restaurant',
+      total_amount: 0,
+      order_status: 'cancelled',
+      payment_method: occ.payment_method || 'upi',
+      is_simulated: true,
+      campus_batch: false,
+      student_rewards_savings: 0,
+    });
+
+    return {
+      status: 'cancelled',
+      occurrence: updated,
+      history,
+      message: 'Order cancelled and budget restored.',
+    };
+  } finally {
+    lockAdapter.release(occurrenceId);
+  }
+}
+
 /**
  * Picks the next best non-duplicate AI dish for an upcoming unconfirmed AI occurrence.
  * Strictly blocks confirmed, expired, skipped, paused, or non-AI occurrences.

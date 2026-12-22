@@ -25,6 +25,13 @@ export async function unskipOccurrenceApi(id) {
   });
 }
 
+export async function cancelOccurrenceApi(id) {
+  return apiRequest(`/confirmations/${id}/cancel`, {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
 export async function approveAlternativeApi(id) {
   return apiRequest(`/confirmations/${id}/approve-alternative`, {
     method: 'POST',

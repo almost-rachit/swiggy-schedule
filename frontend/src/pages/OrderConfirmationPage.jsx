@@ -45,6 +45,7 @@ export default function OrderConfirmationPage() {
     confirmAllOrders,
     skipOrder,
     unskipOrder,
+    cancelOrder,
     approveAlternative,
     regenerateOccurrence,
     submitMealFeedback,
@@ -598,6 +599,20 @@ export default function OrderConfirmationPage() {
                         >
                           {!isBusy && <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
                           Add back
+                        </Button>
+                      )}
+
+                      {item.status === 'confirmed' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          loading={isBusy}
+                          disabled={Boolean(busyId) && !isBusy}
+                          onClick={() => runAction(item.id, cancelOrder)}
+                          className="text-savor-errorFg hover:bg-savor-errorBg"
+                        >
+                          {!isBusy && <XCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                          Cancel
                         </Button>
                       )}
 

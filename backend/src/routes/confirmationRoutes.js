@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
 import {
   approveAlternative,
+  cancelOccurrence,
   confirmAllOccurrences,
   confirmOccurrence,
   listConfirmationsForUser,
@@ -62,6 +63,15 @@ router.post('/:id/skip', async (req, res, next) => {
 router.post('/:id/unskip', async (req, res, next) => {
   try {
     const result = await unskipOccurrence(req.user.id, req.params.id);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/cancel', async (req, res, next) => {
+  try {
+    const result = await cancelOccurrence(req.user.id, req.params.id);
     res.json(result);
   } catch (err) {
     next(err);

@@ -28,6 +28,7 @@ import {
 } from '../services/aiService.js';
 import {
   approveAlternativeApi,
+  cancelOccurrenceApi,
   confirmAllOccurrencesApi,
   confirmOccurrenceApi,
   fetchConfirmationsApi,
@@ -510,6 +511,23 @@ export function MealPlannerProvider({ children }) {
     }
   }
 
+  async function cancelOrder(occurrenceId) {
+    try {
+      const res = await cancelOccurrenceApi(occurrenceId);
+      await Promise.all([
+        refreshSchedules(),
+        refreshConfirmations(),
+        refreshOrderHistory(),
+        refreshBudget(),
+      ]);
+      showToast(res.message || 'Order cancelled and budget restored.', 'success');
+      return res;
+    } catch (err) {
+      showToast(err.message || 'Could not cancel order', 'error');
+      throw err;
+    }
+  }
+
   async function toggleScheduleActive(scheduleId) {
     try {
       const res = await toggleScheduleApi(scheduleId);
@@ -837,6 +855,7 @@ export function MealPlannerProvider({ children }) {
         rescheduleOrder,
         skipOrder,
         unskipOrder,
+        cancelOrder,
         approveAlternative,
         regenerateOccurrence,
         submitMealFeedback,
