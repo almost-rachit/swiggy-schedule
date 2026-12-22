@@ -105,13 +105,17 @@ async function expireIfPastDeadline(occ, userId, now) {
 }
 
 export async function listConfirmationsForUser(userId, { now = new Date() } = {}) {
-  await processDueNotifications({ now, userId });
+  try {
+    await processDueNotifications({ now, userId });
+  } catch (err) {
+    console.warn('[listConfirmationsForUser] notification sweep skipped:', err?.message || err);
+  }
 
   const [occurrences, schedules, catalogue, notifications] = await Promise.all([
     scheduleStore.listUserOccurrences(userId),
     scheduleStore.listSchedules(userId),
     scheduleStore.listCatalogue(),
-    scheduleStore.listNotifications({ userId }),
+    scheduleStore.listNotifications({ userId }).catch(() => []),
   ]);
 
   return occurrences
