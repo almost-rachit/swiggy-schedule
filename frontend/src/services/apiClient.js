@@ -1,6 +1,26 @@
 import { supabase } from '../lib/supabaseClient.js';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
+function resolveApiBaseUrl() {
+  const raw = (import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '')
+    .trim()
+    .replace(/\/+$/, '');
+  if (!raw) return '/api';
+  return raw.endsWith('/api') ? raw : `${raw}/api`;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
+
+export function buildApiUrl(path = '') {
+  const cleaned = String(path || '').trim();
+  const normalizedPath = cleaned.startsWith('/api/')
+    ? cleaned.slice(4)
+    : cleaned === '/api'
+    ? ''
+    : cleaned.startsWith('/')
+    ? cleaned
+    : `/${cleaned}`;
+  return `${API_BASE_URL}${normalizedPath}`;
+}
 const DEMO_TOKEN_KEY = 'swiggy_sm_token';
 const SW_AUTH_DB = 'swiggy-sw-auth';
 const SW_AUTH_STORE = 'session';
@@ -96,7 +116,7 @@ export async function apiRequest(path, options = {}) {
 
   let response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(buildApiUrl(path), {
       ...fetchOptions,
       headers,
       signal: controller.signal,
