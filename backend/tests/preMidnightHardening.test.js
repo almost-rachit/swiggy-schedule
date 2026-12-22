@@ -263,6 +263,28 @@ test('Hardening: POST /api/schedules as Rachit (Guest) returns 201 even when DEM
     assert.equal(guestLoginRes.status, 200);
     const { access_token: token } = await guestLoginRes.json();
 
+    // Check guest login idempotency: second login does not duplicate schedules or groups
+    const schedRes1 = await fetch(`${baseUrl}/api/schedules`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const schedBody1 = await schedRes1.json();
+    const initialSchedCount = (schedBody1.schedules || []).length;
+    assert.ok(initialSchedCount >= 1, `expected seeded guest schedules, got ${initialSchedCount}`);
+
+    const login2 = await (await fetch(`${baseUrl}/api/auth/demo-login`, { method: 'POST' })).json();
+    const schedRes2 = await fetch(`${baseUrl}/api/schedules`, {
+      headers: { Authorization: `Bearer ${login2.access_token}` },
+    });
+    const schedBody2 = await schedRes2.json();
+    assert.equal((schedBody2.schedules || []).length, initialSchedCount);
+
+    const groupsRes = await fetch(`${baseUrl}/api/groups`, {
+      headers: { Authorization: `Bearer ${login2.access_token}` },
+    });
+    assert.equal(groupsRes.status, 200);
+    const groupsBody = await groupsRes.json();
+    assert.ok((groupsBody.groups || []).length >= 1, 'expected at least 1 seeded guest group');
+
     const createRes = await fetch(`${baseUrl}/api/schedules`, {
       method: 'POST',
       headers: {
@@ -272,7 +294,7 @@ test('Hardening: POST /api/schedules as Rachit (Guest) returns 201 even when DEM
       body: JSON.stringify({
         title: 'Guest Lunch Plan',
         meal_type: 'lunch',
-        preferred_time: '13:00',
+        preferred_time: '15:30',
         selection_mode: 'fixed',
         fixed_food_item_id: '20000000-0000-4000-8000-000000000001',
         weekdays: [1, 2, 3, 4, 5],

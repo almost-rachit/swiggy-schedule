@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { getSupabaseAnonClient, getSupabaseClient } from '../config/supabase.js';
 import { DEMO_USER_ID } from '../db/demoSeed.js';
+import { seedGuestAccount } from '../db/guestSeed.js';
 import { scheduleStore } from '../db/scheduleStore.js';
 import { isGuestLoginEnabled, issueDemoToken, requireAuth } from '../middleware/authMiddleware.js';
 
@@ -237,12 +238,8 @@ router.post('/demo-login', async (req, res) => {
       }
 
       if (signIn.data?.session && signIn.data?.user) {
-        // guarantee profile row exists so FK constraints never fail
-        await adminClient.from('profiles').upsert({
-          id: signIn.data.user.id,
-          name: 'Rachit (Guest)',
-          email: guestEmail,
-        });
+        // guarantee profile row and rich default campus data exist idempotently
+        await seedGuestAccount(adminClient, signIn.data.user.id);
         return res.json({
           user: {
             id: signIn.data.user.id,
