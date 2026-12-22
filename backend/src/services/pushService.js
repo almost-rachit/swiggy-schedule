@@ -39,7 +39,7 @@ export function buildPushPayload(eventType, data = {}) {
   const whenLabel = [scheduledDate, preferredTime].filter(Boolean).join(' at ');
 
   const richDetails = [
-    `${foodName} — ${restaurantName}`,
+    `${foodName} · ${restaurantName}`,
     whenLabel ? `Scheduled: ${whenLabel}` : null,
     totalPayable ? `Total (incl. fees): ${totalPayable}` : null,
   ]

@@ -14,7 +14,7 @@ import Modal, { ModalCloseButton } from '../ui/Modal.jsx';
 const DELIVERY_STORAGE_KEY = 'swiggy_demo_delivery_address';
 
 /**
- * Halved progressive step-by-step regrow schedule (~1.6s–2.5s total).
+ * Halved progressive step-by-step regrow schedule (~1.6s to 2.5s total).
  * Clicking again cancels pending timers immediately and advances the bite cleanly.
  */
 function getRegrowSteps(fromStage) {
@@ -95,7 +95,7 @@ export default function AppShell({ children, rightRail = null }) {
         },
       }));
 
-      // Schedule step-by-step auto-regrow back to 100% (4–6 seconds total)
+      // Schedule step-by-step auto-regrow back to 100% (4 to 6 seconds total)
       const steps = getRegrowSteps(nextStage);
       let elapsed = 0;
       const created = [];
@@ -227,7 +227,11 @@ export default function AppShell({ children, rightRail = null }) {
       </div>
 
       {/* Fixed 4-Tab Mobile Bottom Navigation (< 768px) */}
-      <MobileBottomNav pendingConfirmationsCount={pendingConfirmationsCount} />
+      <MobileBottomNav
+        pendingConfirmationsCount={pendingConfirmationsCount}
+        tabBiteStates={tabBiteStates}
+        onTabBite={handleTabBite}
+      />
 
       {/* How It Works Modal */}
       <Modal

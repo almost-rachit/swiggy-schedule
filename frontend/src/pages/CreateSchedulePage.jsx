@@ -40,6 +40,7 @@ import { Card, SubtleCard } from '../components/ui/Card.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
 import DishPhoto from '../components/ui/DishPhoto.jsx';
 import FoodTypeBadge from '../components/ui/FoodTypeBadge.jsx';
+import SmoothArrow from '../components/ui/SmoothArrow.jsx';
 import { FieldLabel, SelectInput, TextInput } from '../components/ui/Input.jsx';
 
 // Mon -> Sun display order for weekday chips
@@ -1058,9 +1059,10 @@ export default function CreateSchedulePage() {
                   </span>
                   <Link
                     to="/fixed-food"
-                    className="text-xs font-semibold text-savor-primary hover:underline"
+                    className="group inline-flex items-center gap-1 text-xs font-semibold text-savor-primary hover:underline"
                   >
-                    Browse Full Menu →
+                    <span>Browse Full Menu</span>
+                    <SmoothArrow size="xs" />
                   </Link>
                 </div>
 
@@ -1134,7 +1136,8 @@ export default function CreateSchedulePage() {
                   <div className="flex items-start gap-2 rounded-savor-sm border border-savor-warningBorder bg-savor-surface px-3.5 py-2.5 text-xs font-semibold text-savor-warningFg tabular-nums">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
-                      Price changed: ₹{sourceSchedule.savedDishPrice} → ₹{selectedFood.totalPayable}.
+                      Price changed: ₹{sourceSchedule.savedDishPrice}{' '}
+                      <SmoothArrow size="xs" className="mx-0.5" /> ₹{selectedFood.totalPayable}.
                       Past confirmed orders are untouched.
                     </span>
                   </div>
@@ -1577,7 +1580,9 @@ export default function CreateSchedulePage() {
               <div className="flex items-center justify-between gap-3">
                 <dt className="shrink-0 text-savor-secondary">Dates</dt>
                 <dd className="whitespace-nowrap font-semibold text-savor-fg">
-                  {formatShortDate(startDate)} → {endDate ? formatShortDate(endDate) : 'Pick date'}
+                  {formatShortDate(startDate)}{' '}
+                  <SmoothArrow size="xs" className="mx-0.5" />{' '}
+                  {endDate ? formatShortDate(endDate) : 'Pick date'}
                 </dd>
               </div>
             )}

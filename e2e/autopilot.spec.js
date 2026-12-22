@@ -387,12 +387,12 @@ test.describe.serial('Swiggy Autopilot Production E2E Suite', () => {
     await page.goto('/schedules');
     await expect(page.getByText(/Late-Night Study Fuel/i).first()).toBeVisible();
 
-    // 2. Navigate to discreet bottom-of-sidebar "Under the Hood" page & verify MCP activity
-    const underTheHoodLink = page.getByRole('link', { name: /Under the Hood/i }).first();
-    await underTheHoodLink.click();
-    await expect(page).toHaveURL(/\/under-the-hood$/);
-    await expect(page.getByRole('heading', { name: /Under the Hood/i })).toBeVisible();
-    await expect(page.getByRole('heading', { name: /Swiggy Food MCP/i })).toBeVisible();
+    // 2. Navigate to discreet bottom-of-sidebar "Swiggy Impact & MCP" page & verify MCP activity
+    const impactLink = page.getByRole('link', { name: /Swiggy Impact & MCP/i }).first();
+    await impactLink.click();
+    await expect(page).toHaveURL(/\/impact$/);
+    await expect(page.getByRole('heading', { name: /Swiggy Impact & MCP/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Live Swiggy MCP activity/i })).toBeVisible();
     await expect(page.getByText('search_menu').first()).toBeVisible();
     await expect(page.getByText(/Safety & Checkout Mode/i)).toBeVisible();
 

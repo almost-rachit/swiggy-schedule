@@ -14,10 +14,10 @@
   --savor-ink-surface: #262622;
   --savor-overlay: rgba(38, 38, 34, 0.4);
 
-  /* Savor Typography Tokens (WCAG 2.1 AA >= 4.5:1 on light & muted surfaces) */
+  /* Savor Typography Tokens (WCAG 2.1 AA+ >= 4.5:1 on light & muted surfaces) */
   --savor-fg: #262622;
-  --savor-fg-secondary: #525149;
-  --savor-fg-muted: #5f5e56;
+  --savor-fg-secondary: #484740;
+  --savor-fg-muted: #55544c;
   --savor-fg-inverse: #ffffff;
 
   /* Savor Brand Accent Tokens */

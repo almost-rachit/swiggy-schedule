@@ -77,7 +77,7 @@ export default function AppFooter({ onJumpToCalendar }) {
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-savor-border pt-4 text-xs text-savor-muted tabular-nums">
         <span>© 2026 Swiggy Schedule</span>
-        <span>IST timings · Demo mode (no real charges)</span>
+        <span>All times in IST · Swiggy Food prototype</span>
       </div>
     </footer>
   );

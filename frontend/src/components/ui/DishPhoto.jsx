@@ -84,7 +84,7 @@ export default function DishPhoto({
 
   return (
     <div
-      className={`relative shrink-0 overflow-hidden bg-savor-mutedBg ${
+      className={`relative shrink-0 overflow-hidden bg-savor-mutedBg ring-1 ring-inset ring-savor-fg/5 ${
         status === 'loading' ? 'savor-shimmer' : ''
       } ${className}`}
     >

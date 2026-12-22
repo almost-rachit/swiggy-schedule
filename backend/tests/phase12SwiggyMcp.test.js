@@ -48,7 +48,7 @@ test('Phase 12: Swiggy MCP tools/list, sandbox filtering, live HTTP transport & 
 
   const listRes = await swiggyMcpService.listTools();
   assert.equal(listRes.mode, 'sandbox');
-  assert.equal(listRes.tools.length, 5);
+  assert.equal(listRes.tools.length, 6);
   assert.deepEqual(
     listRes.tools.map((t) => t.name),
     [
@@ -57,6 +57,7 @@ test('Phase 12: Swiggy MCP tools/list, sandbox filtering, live HTTP transport & 
       'swiggy_verify_item',
       'swiggy_create_cart',
       'swiggy_report_demand_adjustment',
+      'swiggy_track_order',
     ]
   );
 

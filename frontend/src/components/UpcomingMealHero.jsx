@@ -9,6 +9,7 @@ import {
   History,
   MoreHorizontal,
   RefreshCw,
+  Star,
   Utensils,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import { MealSlotBadge, ModeBadge } from './ui/Badge.jsx';
 import DishPhoto from './ui/DishPhoto.jsx';
 import FoodTypeBadge from './ui/FoodTypeBadge.jsx';
 import BillDetailsToggle from './ui/BillDetailsToggle.jsx';
+import SmoothArrow from './ui/SmoothArrow.jsx';
 import ConfirmCelebration from './ConfirmCelebration.jsx';
 import { ErrorState } from './StateFeedback.jsx';
 import {
@@ -57,8 +59,8 @@ export default function UpcomingMealHero({
   error = '',
   onRetry,
   onConfirm,
-  onConfirmAll = null,
-  confirmingAll = false,
+  onConfirmAll: _onConfirmAll = null,
+  confirmingAll: _confirmingAll = false,
   onSkip,
   onApproveAlternative,
   onOpenSwap = null,
@@ -531,24 +533,12 @@ export default function UpcomingMealHero({
 
                       <div className="flex shrink-0 items-center gap-1.5">
                         {totalInQueue > 1 && isTop && (
-                          <>
-                            {typeof onConfirmAll === 'function' && (
-                              <button
-                                type="button"
-                                disabled={confirmingAll || Boolean(busyId)}
-                                onClick={() => onConfirmAll()}
-                                className="inline-flex items-center rounded-full border border-savor-softBorder bg-savor-surface px-2.5 py-0.5 text-xs font-semibold tabular-nums text-savor-primary transition-colors hover:bg-savor-softBg disabled:opacity-50"
-                              >
-                                {confirmingAll ? 'Confirming...' : `Confirm all (${totalInQueue})`}
-                              </button>
-                            )}
-                            <span
-                              data-testid="deck-queue-indicator"
-                              className="inline-flex items-center rounded-full border border-savor-softBorder bg-savor-softBg px-2.5 py-0.5 text-xs font-semibold tabular-nums text-savor-softFg"
-                            >
-                              1 of {totalInQueue}
-                            </span>
-                          </>
+                          <span
+                            data-testid="deck-queue-indicator"
+                            className="inline-flex items-center rounded-full border border-savor-softBorder bg-savor-softBg px-2.5 py-0.5 text-xs font-semibold tabular-nums text-savor-softFg"
+                          >
+                            Meal 1 of {totalInQueue}
+                          </span>
                         )}
                         <Link
                           to="/confirmations"
@@ -629,6 +619,29 @@ export default function UpcomingMealHero({
                       )}
                     </div>
 
+                    {pricing && (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-savor-secondary tabular-nums">
+                          <span className="inline-flex items-center gap-1 font-semibold text-savor-fg">
+                            <Star className="h-3.5 w-3.5 text-savor-primary" aria-hidden="true" />
+                            {Number(food?.restaurant_rating || 4.5).toFixed(1)}
+                          </span>
+                          <span>· {Number(food?.eta_minutes || 25)} min</span>
+                          {food?.approx_protein_grams && (
+                            <span>· {food.approx_protein_grams}g protein</span>
+                          )}
+                          {food?.approx_calories && (
+                            <span>· {food.approx_calories} kcal</span>
+                          )}
+                        </div>
+                        {pricing.total_payable < 210 && (
+                          <div className="inline-flex items-center rounded-full border border-savor-softBorder bg-savor-softBg/60 px-2.5 py-0.5 text-xs font-semibold text-savor-softFg tabular-nums">
+                            ₹{pricing.total_payable} vs ₹210 avg Swiggy order · Save ₹{210 - pricing.total_payable}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {isUnavailable && altFood && altPricing && (
                       <div className="mt-3 flex items-start gap-2 rounded-xl border border-savor-warningBorder bg-savor-warningBg px-3 py-2 text-xs text-savor-warningFg tabular-nums">
                         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -706,8 +719,8 @@ export default function UpcomingMealHero({
                         )}
                     </div>
 
-                    <p className="text-xs text-savor-muted">
-                      Nothing is ordered until you confirm.
+                    <p className="text-[11px] font-semibold text-savor-secondary">
+                      Nothing is ordered until you confirm · Auto-skips if missed
                     </p>
                   </div>
                 </div>
@@ -716,8 +729,34 @@ export default function UpcomingMealHero({
           })}
       </div>
 
+      {totalInQueue > 1 && (
+        <div className={`${hintMarginClass} flex flex-wrap items-center justify-between gap-3 pt-1`}>
+          <div className="flex items-center gap-1.5" role="tablist" aria-label="Meal deck position">
+            {Array.from({ length: totalInQueue }).map((_, idx) => (
+              <span
+                key={idx}
+                className={`h-2 rounded-full transition-all ${
+                  idx === 0
+                    ? 'w-5 bg-savor-primary'
+                    : 'w-2 bg-savor-borderStrong'
+                }`}
+              />
+            ))}
+          </div>
+          <Link
+            to="/confirmations"
+            className="group inline-flex items-center gap-1 text-xs font-semibold text-savor-primary hover:underline"
+          >
+            <span>Review all {totalInQueue} pending meals</span>
+            <SmoothArrow size="xs" />
+          </Link>
+        </div>
+      )}
+
       {!swipeHintSeen && totalInQueue > 0 && (
-        <div className={`${hintMarginClass} flex items-center justify-center gap-2 text-center text-xs text-savor-muted`}>
+        <div
+          className={`${totalInQueue > 1 ? 'mt-2' : hintMarginClass} flex items-center justify-center gap-2 text-center text-xs text-savor-muted`}
+        >
           <span>Swipe left to skip · right to confirm</span>
           <button
             type="button"

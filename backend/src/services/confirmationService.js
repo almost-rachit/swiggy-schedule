@@ -367,7 +367,7 @@ export async function confirmOccurrence(
   }
 }
 
-export async function skipOccurrence(userId, occurrenceId) {
+export async function skipOccurrence(userId, occurrenceId, { now = new Date() } = {}) {
   if (!lockAdapter.acquire(occurrenceId)) {
     throw new ValidationError('Action already in progress for this occurrence', 409);
   }
@@ -387,7 +387,7 @@ export async function skipOccurrence(userId, occurrenceId) {
       throw new ValidationError('Confirmation window has expired. Cannot skip.', 400);
     }
 
-    const expired = await expireIfPastDeadline(occ, userId, new Date());
+    const expired = await expireIfPastDeadline(occ, userId, now);
     if (expired) {
       throw new ValidationError('Confirmation window has expired. Cannot skip.', 400);
     }

@@ -417,8 +417,9 @@ export default function OrderHistoryPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-savor-secondary">
-                        Refund status: Eligible if order is delayed &gt;30 mins or missing items.
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-savor-muted">
+                        <span className="h-1.5 w-1.5 rounded-full bg-savor-primary" aria-hidden="true" />
+                        Order tracking via Swiggy MCP
                       </span>
                       <Button
                         variant="secondary"

@@ -37,6 +37,7 @@ import { Card, SubtleCard } from '../components/ui/Card.jsx';
 import { MealSlotBadge, ModeBadge, StatusBadge } from '../components/ui/Badge.jsx';
 import DishPhoto from '../components/ui/DishPhoto.jsx';
 import FoodTypeBadge from '../components/ui/FoodTypeBadge.jsx';
+import SmoothArrow from '../components/ui/SmoothArrow.jsx';
 import Modal from '../components/ui/Modal.jsx';
 import AutomationStatusSection, {
   computeScheduleAlertsSummary,
@@ -548,7 +549,8 @@ export default function SchedulesPage() {
                             {priceDriftDetected && (
                               <div className="inline-flex items-center gap-1.5 rounded-lg bg-savor-warningBg px-2 py-1 text-xs font-semibold text-savor-warningFg tabular-nums">
                                 <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-                                Price updated: ₹{sched.savedDishPrice} → ₹{foodTotal}
+                                Price updated: ₹{sched.savedDishPrice}{' '}
+                                <SmoothArrow size="xs" className="mx-0.5" /> ₹{foodTotal}
                               </div>
                             )}
                           </div>

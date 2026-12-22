@@ -28,6 +28,7 @@ import { TextInput } from '../components/ui/Input.jsx';
 import DishPhoto from '../components/ui/DishPhoto.jsx';
 import FoodTypeBadge from '../components/ui/FoodTypeBadge.jsx';
 import MacroChips from '../components/ui/MacroChips.jsx';
+import SmoothArrow from '../components/ui/SmoothArrow.jsx';
 
 function formatSpiceLabel(spice) {
   if (spice === 'mild') return 'Mild';
@@ -256,9 +257,10 @@ export default function AiConfigPage() {
         </div>
         <Link
           to="/fixed-food?filter=picked"
-          className="text-xs font-semibold text-savor-primary hover:underline"
+          className="group inline-flex items-center gap-1 text-xs font-semibold text-savor-primary hover:underline"
         >
-          Browse full menu →
+          <span>Browse full menu</span>
+          <SmoothArrow size="xs" />
         </Link>
       </div>
 
@@ -580,9 +582,10 @@ export default function AiConfigPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-savor-border pt-4">
           <Link
             to="/create-schedule"
-            className="text-xs font-semibold text-savor-primary hover:underline"
+            className="group inline-flex items-center gap-1 text-xs font-semibold text-savor-primary hover:underline"
           >
-            Use in Create Schedule →
+            <span>Use in Create Schedule</span>
+            <SmoothArrow size="xs" />
           </Link>
           <Button type="submit" loading={saving}>
             {!saving && <Check className="h-4 w-4" aria-hidden="true" />}

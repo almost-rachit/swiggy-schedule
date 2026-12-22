@@ -7,6 +7,7 @@ import { formatFriendlyMealTime } from '../utils/istDate.js';
 import { StatusBadge } from './ui/Badge.jsx';
 import DishPhoto from './ui/DishPhoto.jsx';
 import FoodTypeBadge from './ui/FoodTypeBadge.jsx';
+import SmoothArrow from './ui/SmoothArrow.jsx';
 import WeeklyOverviewCard from './WeeklyOverviewCard.jsx';
 
 export default function DashboardRightRail() {
@@ -121,8 +122,12 @@ export default function DashboardRightRail() {
           <Link to="/create-schedule" className="text-savor-primary hover:underline">
             New plan
           </Link>
-          <Link to="/history" className="text-savor-secondary hover:text-savor-fg hover:underline">
-            Order history →
+          <Link
+            to="/history"
+            className="group inline-flex items-center gap-1 text-savor-secondary hover:text-savor-fg hover:underline"
+          >
+            <span>Order history</span>
+            <SmoothArrow size="xs" />
           </Link>
         </div>
       </section>

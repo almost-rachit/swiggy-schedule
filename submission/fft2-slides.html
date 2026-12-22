@@ -14,38 +14,38 @@
      * EASY-TO-EDIT CAMPUS RESEARCH DATA (Update these before re-running npm run pdf:deck)
      * ====================================================================== */
     const SURVEY_DATA = {
-      sampleSize: '[N]',
-      campusLabel: 'Campus Google Form Poll (N = [N] responses)',
+      sampleSize: '15',
+      campusLabel: 'Campus Google Form Poll (n = 15 students)',
       stats: [
         {
-          value: '[XX%]',
-          label: 'Skip hostel mess or home food',
-          detail: '4+ times every week',
+          value: '73%',
+          label: 'Tired of daily food decisions & fees',
+          detail: 'Biggest ordering pain point',
         },
         {
-          value: '[XX%]',
-          label: 'Stick to an all-in meal budget',
-          detail: 'Between ₹120 and ₹160 per meal',
+          value: '100%',
+          label: 'Open to ₹0 batch pre-scheduling',
+          detail: 'Stick to ₹120 to ₹160 all-in meal budget',
         },
         {
-          value: '[XX%]',
-          label: 'Cite decision fatigue + fees',
-          detail: 'As their biggest ordering pain',
+          value: '87%',
+          label: 'Want confirm-before-order',
+          detail: 'Zero surprise auto-charges',
         },
         {
-          value: '[XX%]',
-          label: 'Would pre-schedule weekly meals',
-          detail: 'With ₹0 batch drop and confirm-first',
+          value: 'n=15',
+          label: 'Primary campus validation',
+          detail: 'Hostel & day-scholar respondents',
         },
       ],
       quotes: [
         {
-          text: '"[Real student quote 1 about skipping mess food or rushing between classes at 12:45 PM]"',
-          author: '[Student Name / Year]',
-          meta: '[Hostel / Branch]',
+          text: '"Food must be delivered within the given time."',
+          author: 'Campus Respondent 1',
+          meta: 'Hostel Block B',
         },
         {
-          text: '"[Real student quote 2 about delivery fees on ₹120 to ₹160 bowls or late-night study orders]"',
+          text: '"Affordable campus delivery is a must so we don\'t have to leave campus every time we\'re hungry."',
           author: '[Student Name / Year]',
           meta: '[Hostel / Branch]',
         },
@@ -936,11 +936,11 @@
         <span class="mcp-label">Swiggy Food MCP Tool Flow</span>
         <div class="mcp-steps">
           <span class="mcp-pill">get_addresses</span>
-          <span class="mcp-arrow">→</span>
+          <span class="mcp-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           <span class="mcp-pill">search_menu</span>
-          <span class="mcp-arrow">→</span>
+          <span class="mcp-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           <span class="mcp-pill">verify_price</span>
-          <span class="mcp-arrow">→</span>
+          <span class="mcp-arrow" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
           <span class="mcp-pill">create_cart</span>
         </div>
       </div>
@@ -1019,9 +1019,9 @@
 
       <div class="card-soft flow-banner">
         <span><strong>Before cutoff (-30 min):</strong> Student confirms</span>
-        <span>→</span>
+        <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
         <span><strong>Kitchen window:</strong> Batch prep begins</span>
-        <span>→</span>
+        <span aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
         <span><strong>Hostel gate drop:</strong> Multiple orders, one rider trip</span>
       </div>
     </div>

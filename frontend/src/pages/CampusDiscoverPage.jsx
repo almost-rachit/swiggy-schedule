@@ -150,13 +150,17 @@ export default function CampusDiscoverPage() {
     <main className="w-full min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:px-7 lg:pt-7">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="savor-page-title">Campus Discover</h1>
+          <div className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-savor-muted">
+            <span className="h-1.5 w-1.5 rounded-full bg-savor-primary" aria-hidden="true" />
+            <span>Live Swiggy Food menu · Powered by Swiggy MCP</span>
+          </div>
+          <h1 className="savor-page-title">Campus Picks on Swiggy Food</h1>
           <p className="mt-1 text-sm text-savor-secondary">
             Popular meals, student-rated kitchens, and limited-time offers near Hostel Block B.
           </p>
         </div>
         <Button variant="secondary" size="sm" onClick={() => navigate('/fixed-food')}>
-          Full menu
+          Swiggy Food Menu
         </Button>
       </div>
 

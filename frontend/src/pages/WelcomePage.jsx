@@ -428,6 +428,31 @@ export default function WelcomePage({ onComplete = null }) {
           </div>
         </section>
 
+        {/* Campus Research Proof Strip (n = 15 students) */}
+        <section aria-label="Campus research insights" className="space-y-4">
+          <div className="rounded-2xl border border-savor-border bg-savor-subtle px-5 py-3.5 text-center text-xs font-medium text-savor-secondary tabular-nums">
+            Campus poll (n=15): 73% tired of daily food decisions &amp; delivery fees · 100% open to ₹0 batch pre-scheduling · 87% want confirm-before-order
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Card className="p-4 text-xs">
+              <p className="italic text-savor-fg">
+                &ldquo;Food must be delivered within the given time.&rdquo;
+              </p>
+              <p className="mt-1.5 text-[11px] font-semibold text-savor-muted">
+                Campus respondent · Hostel Block B
+              </p>
+            </Card>
+            <Card className="p-4 text-xs">
+              <p className="italic text-savor-fg">
+                &ldquo;Affordable campus delivery is a must so we don&apos;t have to leave campus every time we&apos;re hungry.&rdquo;
+              </p>
+              <p className="mt-1.5 text-[11px] font-semibold text-savor-muted">
+                Campus respondent · Undergraduate Student
+              </p>
+            </Card>
+          </div>
+        </section>
+
         {/* Closing CTA Banner */}
         <Card className="flex flex-col items-start justify-between gap-6 rounded-3xl border-savor-softBorder bg-savor-softBg p-8 sm:flex-row sm:items-center sm:p-10">
           <div className="space-y-1.5">
@@ -446,7 +471,7 @@ export default function WelcomePage({ onComplete = null }) {
       </main>
 
       <footer className="relative z-10 border-t border-savor-border bg-savor-surface/70 px-5 py-6 text-center text-xs text-savor-muted backdrop-blur-sm">
-        © 2026 Swiggy Schedule · Demo checkout (no real charges)
+        © 2026 Swiggy Schedule · Swiggy Food prototype
       </footer>
     </div>
   );

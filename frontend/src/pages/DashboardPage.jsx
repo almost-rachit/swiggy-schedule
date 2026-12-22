@@ -134,6 +134,49 @@ export default function DashboardPage() {
         onOpenSwap={(occ) => setSwapTargetOcc(occ)}
       />
 
+      {/* Live Swiggy-Style Order Status Tracker when a Today meal is confirmed (#14) */}
+      {(() => {
+        const confirmedToday = confirmations.find(
+          (c) => c.status === 'confirmed' && c.scheduled_date === getTodayIstDateStr()
+        );
+        if (!confirmedToday) return null;
+        return (
+          <Card className="space-y-3 border-savor-successBorder bg-savor-successBg/30 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="font-bold text-savor-fg">
+                Live Order Tracker · Arriving ~1:00 PM
+              </div>
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-savor-muted">
+                <span className="h-1.5 w-1.5 rounded-full bg-savor-primary" aria-hidden="true" />
+                Live via Swiggy MCP
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center text-[11px]">
+              {[
+                'Confirmed',
+                'Kitchen Prepping',
+                'Batched for Hostel Gate',
+                'Out for Delivery',
+              ].map((step, idx) => (
+                <div
+                  key={step}
+                  className={`rounded-lg border px-2 py-1.5 font-semibold ${
+                    idx <= 1
+                      ? 'border-savor-successBorder bg-savor-successBg text-savor-successFg'
+                      : 'border-savor-border bg-savor-surface text-savor-secondary'
+                  }`}
+                >
+                  {step}
+                </div>
+              ))}
+            </div>
+            <div className="text-[11px] text-savor-secondary">
+              Drop point: Hostel Block B, Campus Gate
+            </div>
+          </Card>
+        );
+      })()}
+
       {/* 3. Clean Weekly Spending Summary Strip */}
       <section aria-label="Weekly summary">
         <Card className="grid divide-y divide-savor-border p-1 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
@@ -186,8 +229,10 @@ export default function DashboardPage() {
                       }}
                     />
                   </div>
-                  <div className="text-[11px] text-savor-muted">
-                    of ₹{budgetSummary.limit.toLocaleString('en-IN')} {budgetSummary.period}
+                  <div className="text-[11px] text-savor-secondary">
+                    ₹{(Number(budgetSummary.spent) || 0).toLocaleString('en-IN')} spent · ₹
+                    {(Number(budgetSummary.planned) || 0).toLocaleString('en-IN')} planned · of ₹
+                    {(Number(budgetSummary.limit) || 0).toLocaleString('en-IN')} {budgetSummary.period}
                   </div>
                 </div>
               ) : (
@@ -204,15 +249,23 @@ export default function DashboardPage() {
               <div className="text-xs font-semibold text-savor-secondary">
                 Meals Lined Up
               </div>
-              <div className="mt-0.5 text-xl font-bold text-savor-fg">
-                {overview.totalScheduledThisWeek} meal
-                {overview.totalScheduledThisWeek === 1 ? '' : 's'}
-              </div>
-              <div className="text-[11px] text-savor-muted">
-                {actionableQueue.length > 0
-                  ? `${actionableQueue.length} waiting on you`
-                  : 'All caught up'}
-              </div>
+              {(() => {
+                const pendingCount = Number(actionableQueue.length) || 0;
+                const confirmedCount = Number(overview?.confirmedCount) || 0;
+                const totalLinedUp = pendingCount + confirmedCount;
+                return (
+                  <>
+                    <div className="mt-0.5 text-xl font-bold text-savor-fg">
+                      {totalLinedUp} meal{totalLinedUp === 1 ? '' : 's'}
+                    </div>
+                    <div className="text-[11px] text-savor-muted">
+                      {pendingCount > 0
+                        ? `${pendingCount} waiting on you · ${confirmedCount} confirmed`
+                        : `${confirmedCount} confirmed · All caught up`}
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </div>
 

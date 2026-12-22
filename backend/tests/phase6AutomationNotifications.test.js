@@ -210,7 +210,9 @@ test('Phase 06: Overdue occurrences expire while confirmed and skipped rows rema
   await confirmOccurrence(DEMO_USER_ID, occs[0].id, {
     now: new Date('2026-12-21T06:50:00.000Z'),
   });
-  await skipOccurrence(DEMO_USER_ID, occs[1].id);
+  await skipOccurrence(DEMO_USER_ID, occs[1].id, {
+    now: new Date('2026-12-22T06:50:00.000Z'),
+  });
 
   // Run automation tick past Wed deadline (2026-12-24 00:00 UTC)
   await runAutomationTick({

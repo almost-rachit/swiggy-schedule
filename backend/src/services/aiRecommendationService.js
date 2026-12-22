@@ -401,7 +401,7 @@ function selectBestDeterministic({
     pricing: winner.pricing,
     reasons,
     matchedTags,
-    explanation: `Recommended ${winner.item.name} from ${winner.item.restaurant_name} (₹${winner.pricing.total_payable} incl. ₹${winner.pricing.fees_total} fees) — ${cuisineNote}${spiceNote}${varietyNote} within your ₹${preferences.daily_budget} budget.`,
+    explanation: `Recommended ${winner.item.name} from ${winner.item.restaurant_name} (₹${winner.pricing.total_payable} incl. ₹${winner.pricing.fees_total} fees): ${cuisineNote}${spiceNote}${varietyNote} within your ₹${preferences.daily_budget} budget.`,
   };
 }
 

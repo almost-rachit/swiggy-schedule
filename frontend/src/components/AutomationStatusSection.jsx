@@ -33,6 +33,7 @@ import AutoSkipSuggestionBar from './AutoSkipSuggestionBar.jsx';
 import Button from './ui/Button.jsx';
 import { Card } from './ui/Card.jsx';
 import { Badge } from './ui/Badge.jsx';
+import SmoothArrow from './ui/SmoothArrow.jsx';
 
 export function computeScheduleAlertsSummary(
   schedules = [],
@@ -345,11 +346,14 @@ export default function AutomationStatusSection({
                   <button
                     type="button"
                     onClick={onFilterAlerts}
-                    className="inline-flex items-center gap-1 rounded-full border border-savor-warningBorder bg-savor-warningBg px-2.5 py-0.5 text-xs font-semibold text-savor-warningFg hover:opacity-90"
+                    className="group inline-flex items-center gap-1 rounded-full border border-savor-warningBorder bg-savor-warningBg px-2.5 py-0.5 text-xs font-semibold text-savor-warningFg hover:opacity-90"
                   >
                     <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-                    {summary.alerts.totalAlertSchedules} alert
-                    {summary.alerts.totalAlertSchedules === 1 ? '' : 's'} →
+                    <span>
+                      {summary.alerts.totalAlertSchedules} alert
+                      {summary.alerts.totalAlertSchedules === 1 ? '' : 's'}
+                    </span>
+                    <SmoothArrow size="xs" />
                   </button>
                 )}
               </div>

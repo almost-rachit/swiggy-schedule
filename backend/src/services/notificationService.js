@@ -145,7 +145,7 @@ export async function dispatchNotification({
 /**
  * Processes due notifications and expires missed confirmation windows from persistent DB state.
  * Safe to run repeatedly and across server restarts (idempotent).
- * Preserves legacy scheduler row transitions for Phases 01–05 compatibility.
+ * Preserves legacy scheduler row transitions for Phases 01 to 05 compatibility.
  */
 export async function processDueNotifications({ now = new Date(), userId = null } = {}) {
   const nowMs = now.getTime();

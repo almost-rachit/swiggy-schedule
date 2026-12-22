@@ -81,9 +81,12 @@ export default function ProfilePage() {
   ];
 
   return (
-    <main className="mx-auto w-full max-w-2xl min-w-0 space-y-5 px-4 pt-6 sm:px-6 lg:pt-8">
+    <main className="mx-auto w-full max-w-5xl min-w-0 space-y-6 px-4 pt-6 sm:px-6 lg:pt-8">
       <div>
         <h1 className="savor-page-title">Profile</h1>
+        <p className="mt-1 text-sm text-savor-secondary">
+          Manage your account, taste preferences, alerts, and display settings.
+        </p>
       </div>
 
       {/* User Header Card */}
@@ -105,6 +108,8 @@ export default function ProfilePage() {
         </div>
       </Card>
 
+      {/* Responsive 2-column grid on Desktop, clean single column on Mobile */}
+      <div className="grid gap-5 md:grid-cols-2 md:items-start">
       {/* Main Settings Rows */}
       <Card className="divide-y divide-savor-border overflow-hidden">
         {navRows.map((row) => {
@@ -221,11 +226,11 @@ export default function ProfilePage() {
           <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
         </Link>
         <Link
-          to="/under-the-hood"
+          to="/impact"
           className="flex min-h-[52px] items-center gap-3.5 px-4 py-3 text-sm font-medium text-savor-secondary transition-colors hover:bg-savor-subtle hover:text-savor-fg"
         >
           <Wrench className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
-          <span className="flex-1">Under the Hood</span>
+          <span className="flex-1">Swiggy Impact &amp; MCP</span>
           <ChevronRight className="h-4 w-4 shrink-0 text-savor-muted" aria-hidden="true" />
         </Link>
 
@@ -238,6 +243,7 @@ export default function ProfilePage() {
           <span>Sign Out</span>
         </button>
       </Card>
+      </div>
     </main>
   );
 }

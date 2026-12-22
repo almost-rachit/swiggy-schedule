@@ -9,8 +9,8 @@ const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON_FIRST_RANK = { 1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5, 0: 6 };
 
 export const MEAL_TIME_BOUNDS = {
-  lunch: { min: '11:00', max: '16:00', recommended: '11:30–15:30 IST', defaultTime: '13:00' },
-  dinner: { min: '18:00', max: '23:30', recommended: '18:30–23:00 IST', defaultTime: '20:00' },
+  lunch: { min: '11:00', max: '16:00', recommended: '11:30 to 15:30 IST', defaultTime: '13:00' },
+  dinner: { min: '18:00', max: '23:30', recommended: '18:30 to 23:00 IST', defaultTime: '20:00' },
 };
 
 const CANDIDATE_SLOTS = {

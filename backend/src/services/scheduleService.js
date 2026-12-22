@@ -492,7 +492,7 @@ export async function setScheduleActiveState(
     // Pausing removes unconfirmed future reminders while keeping confirmed/past orders untouched
     await scheduleStore.deleteUnconfirmedOccurrencesForSchedule(scheduleId, { dbClient });
   } else {
-    // Resuming only generates from referenceDate (now IST) onward—never retroactive missed meals
+    // Resuming only generates from referenceDate (now IST) onward, never retroactive missed meals
     generated = await generateOccurrencesForSchedule(updated, { referenceDate });
   }
 

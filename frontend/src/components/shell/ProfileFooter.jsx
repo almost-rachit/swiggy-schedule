@@ -9,6 +9,7 @@ import {
   MapPin,
   Moon,
   Sun,
+  User,
   Wallet,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -131,6 +132,16 @@ export default function ProfileFooter({ deliveryAddress = 'Hostel Block B, Campu
           {/* Quick Rows */}
           <div className="mt-1.5 space-y-0.5">
             <Link
+              to="/profile"
+              role="menuitem"
+              onClick={() => setMenuOpen(false)}
+              className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-savor-fg transition-colors hover:bg-savor-subtle"
+            >
+              <User className="h-4 w-4 text-savor-primary" aria-hidden="true" />
+              <span>My Profile</span>
+            </Link>
+
+            <Link
               to="/budget"
               role="menuitem"
               onClick={() => setMenuOpen(false)}
@@ -188,13 +199,13 @@ export default function ProfileFooter({ deliveryAddress = 'Hostel Block B, Campu
             </Link>
 
             <Link
-              to="/under-the-hood"
+              to="/impact"
               role="menuitem"
               onClick={() => setMenuOpen(false)}
               className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs font-semibold text-savor-fg transition-colors hover:bg-savor-subtle"
             >
               <Cpu className="h-4 w-4 text-savor-secondary" aria-hidden="true" />
-              <span>Under the Hood</span>
+              <span>Swiggy Impact &amp; MCP</span>
             </Link>
 
             <div className="my-1 border-t border-savor-border" />

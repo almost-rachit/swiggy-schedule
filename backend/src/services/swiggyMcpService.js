@@ -86,6 +86,21 @@ export const SWIGGY_MCP_TOOLS = [
       required: ['skippedCount', 'dateRange'],
     },
   },
+  {
+    name: 'swiggy_track_order',
+    title: 'Track Live Campus Order Status',
+    description:
+      'Retrieve live kitchen prep, rider dispatch, and hostel gate ETA updates for a confirmed meal order.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        userId: { type: 'string' },
+        orderId: { type: 'string' },
+        addressLabel: { type: 'string' },
+      },
+      required: ['orderId'],
+    },
+  },
 ];
 
 const DEFAULT_CAMPUS_ADDRESSES = [
@@ -382,6 +397,33 @@ async function handleSandboxJsonRpc(rpcRequest) {
     };
   }
 
+  if (toolName === 'swiggy_track_order') {
+    const orderId = String(args.orderId || 'ord-campus');
+    const addressLabel = String(args.addressLabel || 'Hostel Block B · Campus Gate');
+    return {
+      jsonrpc: '2.0',
+      id,
+      result: {
+        structuredContent: {
+          tracking: {
+            order_id: orderId,
+            stage: 'out_for_gate',
+            eta_minutes: 14,
+            delay_minutes: 0,
+            drop_point: addressLabel,
+            updated_at: new Date().toISOString(),
+          },
+        },
+        content: [
+          {
+            type: 'text',
+            text: `Order ${orderId} is on time (14 min ETA) to ${addressLabel}.`,
+          },
+        ],
+      },
+    };
+  }
+
   return {
     jsonrpc: '2.0',
     id,
@@ -628,6 +670,25 @@ export const swiggyMcpService = {
     return {
       ...res,
       signal: res.data?.signal || null,
+    };
+  },
+
+  async trackOrderStatus(
+    { userId = null, orderId, addressLabel = 'Hostel Block B · Campus Gate' },
+    opts = {}
+  ) {
+    const res = await this.callTool(
+      'swiggy_track_order',
+      { userId, orderId, addressLabel },
+      {
+        userId,
+        summaryOverride: `Order tracking via Swiggy MCP (${orderId})`,
+        ...opts,
+      }
+    );
+    return {
+      ...res,
+      tracking: res.data?.tracking || null,
     };
   },
 

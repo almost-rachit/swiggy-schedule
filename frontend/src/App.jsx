@@ -25,7 +25,6 @@ const NotificationPreferencesPage = lazy(() =>
 );
 const CalendarPage = lazy(() => import('./pages/CalendarPage.jsx'));
 const SchedulesPage = lazy(() => import('./pages/SchedulesPage.jsx'));
-const UnderTheHoodPage = lazy(() => import('./pages/UnderTheHoodPage.jsx'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage.jsx'));
 const BudgetPage = lazy(() => import('./pages/BudgetPage.jsx'));
 const GroupMealsPage = lazy(() => import('./pages/GroupMealsPage.jsx'));
@@ -33,6 +32,7 @@ const ExamWeekModePage = lazy(() => import('./pages/ExamWeekModePage.jsx'));
 const CampusDiscoverPage = lazy(() => import('./pages/CampusDiscoverPage.jsx'));
 const CampusRewardsPage = lazy(() => import('./pages/CampusRewardsPage.jsx'));
 const PartnerDashboardPage = lazy(() => import('./pages/PartnerDashboardPage.jsx'));
+const SwiggyImpactPage = lazy(() => import('./pages/SwiggyImpactPage.jsx'));
 
 function RouteFallback() {
   return (
@@ -215,13 +215,14 @@ export default function App() {
               }
             />
             <Route
-              path="/under-the-hood"
+              path="/impact"
               element={
                 <ProtectedPage>
-                  <UnderTheHoodPage />
+                  <SwiggyImpactPage />
                 </ProtectedPage>
               }
             />
+            <Route path="/under-the-hood" element={<Navigate to="/impact" replace />} />
             <Route
               path="/profile"
               element={

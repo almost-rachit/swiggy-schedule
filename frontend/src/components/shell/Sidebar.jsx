@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import {
   BellRing,
   CalendarDays,
+  CalendarRange,
   Compass,
   Cpu,
   Gift,
@@ -11,28 +12,23 @@ import {
   Moon,
   Store,
   Users,
+  Wallet,
 } from 'lucide-react';
 import BiteableIcon from '../ui/BiteableIcon.jsx';
 
 export default function Sidebar({
-  activeSchedulesCount = 0,
   pendingConfirmationsCount = 0,
   tabBiteStates = {},
   onTabBite,
 }) {
   const primaryLinks = [
     { tabKey: 'overview', to: '/', label: 'Overview', icon: Home, end: true },
-    {
-      tabKey: 'schedule',
-      to: '/schedules',
-      label: 'My schedule',
-      icon: CalendarDays,
-      badge: activeSchedulesCount > 0 ? activeSchedulesCount : null,
-    },
-    { tabKey: 'calendar', to: '/calendar', label: 'Calendar', icon: CalendarDays },
+    { tabKey: 'schedule', to: '/schedules', label: 'My schedule', icon: CalendarDays },
+    { tabKey: 'calendar', to: '/calendar', label: 'Calendar', icon: CalendarRange },
     { tabKey: 'groups', to: '/groups', label: 'Group meals', icon: Users },
     { tabKey: 'exam', to: '/exam-mode', label: 'Exam & late-night', icon: Moon },
     { tabKey: 'food', to: '/ai-config', label: 'Food preferences', veggie: 'carrot' },
+    { tabKey: 'budget', to: '/budget', label: 'Budget', icon: Wallet },
   ];
 
   const secondaryLinks = [
@@ -58,7 +54,7 @@ export default function Sidebar({
         end={item.end}
         onClick={onTabBite ? () => onTabBite(item.tabKey) : undefined}
         className={({ isActive }) =>
-          `flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.985] ${
+          `flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-[transform,background-color,color] duration-150 active:scale-[0.985] ${
             isActive
               ? 'bg-savor-activeBg font-semibold text-savor-activeFg'
               : 'text-savor-secondary hover:bg-savor-subtle hover:text-savor-fg'
@@ -86,13 +82,13 @@ export default function Sidebar({
   }
 
   return (
-    <aside className="sticky top-0 hidden h-screen min-h-screen flex-col border-r border-savor-border bg-savor-surface/92 px-5 pb-5 pt-7 backdrop-blur-sm md:flex">
+    <aside className="sticky top-0 hidden h-screen min-h-screen flex-col overflow-y-auto border-r border-savor-border bg-savor-surface/92 px-5 pb-5 pt-7 backdrop-blur-sm md:flex">
       {/* Brand (Biteable Main Logo) */}
       <Link
         to="/"
         aria-label="Swiggy Schedule home"
         onClick={onTabBite ? () => onTabBite('logo') : undefined}
-        className="flex items-center gap-2.5 px-1.5 pb-8 text-xl font-bold tracking-tight text-savor-fg"
+        className="flex shrink-0 items-center gap-2.5 px-1.5 pb-6 text-xl font-bold tracking-tight text-savor-fg"
       >
         <BiteableIcon
           tabKey="logo"
@@ -106,22 +102,23 @@ export default function Sidebar({
         </span>
       </Link>
 
-      {/* Primary Meals Navigation */}
-      <div className="px-3 pb-2.5 text-xs font-semibold uppercase tracking-wider text-savor-muted">
+      {/* Group 1: Your Meals */}
+      <div className="px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-savor-muted">
         Your Meals
       </div>
-      <nav aria-label="Main navigation" className="grid gap-1">
+      <nav aria-label="Your meals navigation" className="grid gap-0.5">
         {primaryLinks.map(renderLink)}
       </nav>
 
-      <div className="mt-6 px-3 pb-2.5 text-xs font-semibold uppercase tracking-wider text-savor-muted">
+      {/* Group 2: Menu & Orders */}
+      <div className="mt-5 px-3 pb-2 text-xs font-semibold uppercase tracking-wider text-savor-muted">
         Menu &amp; Orders
       </div>
-      <nav aria-label="Menu and orders navigation" className="grid gap-1">
+      <nav aria-label="Menu and orders navigation" className="grid gap-0.5">
         {secondaryLinks.map(renderLink)}
       </nav>
 
-      {/* Quiet bottom-of-sidebar partner & system links */}
+      {/* Quiet bottom section: Partner Portal & Swiggy Impact & MCP */}
       <div className="mt-auto space-y-1 border-t border-savor-border pt-3">
         <NavLink
           to="/partner"
@@ -137,7 +134,7 @@ export default function Sidebar({
           <span>Partner Portal</span>
         </NavLink>
         <NavLink
-          to="/under-the-hood"
+          to="/impact"
           className={({ isActive }) =>
             `flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
               isActive
@@ -147,7 +144,7 @@ export default function Sidebar({
           }
         >
           <Cpu className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>Under the Hood</span>
+          <span>Swiggy Impact &amp; MCP</span>
         </NavLink>
       </div>
     </aside>

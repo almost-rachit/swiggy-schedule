@@ -133,10 +133,14 @@ export default function BillDetailsToggle({
                   Individual: ₹{individualTotal} vs Batch: ₹{total} (Save ₹{batchSavings})
                 </div>
                 <p className="mt-0.5 opacity-90">
-                  Student Rewards waives delivery when riders drop batched meals at your hostel gate.
+                  Swiggy Student Rewards waives delivery when riders drop batched meals at your hostel gate.
                 </p>
               </div>
             )}
+            <div className="mt-0.5 flex items-center gap-1.5 text-[10px] font-medium text-savor-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-savor-primary" aria-hidden="true" />
+              <span>Live menu &amp; cart via Swiggy MCP</span>
+            </div>
           </dl>
         );
       })()}

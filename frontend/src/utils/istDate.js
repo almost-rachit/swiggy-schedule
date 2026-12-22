@@ -131,9 +131,9 @@ export function formatWeekRangeLabel(weekDates) {
     return `${fmtMonth(y1, m1)} ${y1}`;
   }
   if (y1 === y2) {
-    return `${fmtShort(y1, m1)} – ${fmtShort(y2, m2)} ${y1}`;
+    return `${fmtShort(y1, m1)} to ${fmtShort(y2, m2)} ${y1}`;
   }
-  return `${fmtShort(y1, m1)} ${y1} – ${fmtShort(y2, m2)} ${y2}`;
+  return `${fmtShort(y1, m1)} ${y1} to ${fmtShort(y2, m2)} ${y2}`;
 }
 
 export function formatReadableDate(dateStr) {
@@ -184,7 +184,7 @@ export function toDateStrUTC(dt) {
 }
 
 /**
- * Generates a complete Sunday–Saturday calendar grid for (year, month).
+ * Generates a complete Sunday to Saturday calendar grid for (year, month).
  * Includes leading/trailing days from adjacent months marked with isCurrentMonth=false.
  */
 export function getMonthCalendarCells(year, month) {
