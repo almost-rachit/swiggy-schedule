@@ -249,3 +249,42 @@ test('Hardening: Gemini fenced JSON grounding and hallucinated dish fallback', a
   assert.equal(brokenFallback.source, 'deterministic_fallback');
   assert.equal(brokenFallback.ai_grounding, 'catalogue_fallback');
 });
+
+test('Hardening: POST /api/schedules as Rachit (Guest) returns 201 even when DEMO_MODE=false', async () => {
+  resetDemoState(true);
+  const prevDemoMode = env.isDemoMode;
+  const server = app.listen(0);
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    env.isDemoMode = false;
+    const guestLoginRes = await fetch(`${baseUrl}/api/auth/demo-login`, { method: 'POST' });
+    assert.equal(guestLoginRes.status, 200);
+    const { access_token: token } = await guestLoginRes.json();
+
+    const createRes = await fetch(`${baseUrl}/api/schedules`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'Guest Lunch Plan',
+        meal_type: 'lunch',
+        preferred_time: '13:00',
+        selection_mode: 'fixed',
+        fixed_food_item_id: '20000000-0000-4000-8000-000000000001',
+        weekdays: [1, 2, 3, 4, 5],
+        timezone: 'Asia/Kolkata',
+        campus_batch: true,
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const body = await createRes.json();
+    assert.equal(body.schedule?.title, 'Guest Lunch Plan');
+  } finally {
+    env.isDemoMode = prevDemoMode;
+    server.close();
+  }
+});

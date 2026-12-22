@@ -14,6 +14,13 @@ import {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+// routes guest sessions (DEMO_USER_ID) to isolated in-memory/tmp store instead of live supabase
+function resolveClientForUser(userId, dbClient) {
+  if (dbClient) return dbClient;
+  if (userId === DEMO_USER_ID) return null;
+  return getSupabaseClient();
+}
+
 const DEFAULT_DEMO_DB_PATH = process.env.VERCEL
   ? path.join(os.tmpdir(), 'demo-db.json')
   : path.resolve(__dirname, '../../data/demo-db.json');
@@ -356,7 +363,7 @@ export const scheduleStore = {
   },
 
   async listSchedules(userId, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     if (!supabase) {
       const state = ensureDemoState();
       return state.schedules
@@ -426,7 +433,7 @@ export const scheduleStore = {
   },
 
   async createSchedule(userId, payload, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     const weekdays = [...new Set(payload.weekdays.map(Number))].sort((a, b) => a - b);
     const id = crypto.randomUUID();
     const record = {
@@ -513,7 +520,7 @@ export const scheduleStore = {
   },
 
   async updateSchedule(scheduleId, userId, updates, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     const weekdays = Array.isArray(updates.weekdays)
       ? [...new Set(updates.weekdays.map(Number))].sort((a, b) => a - b)
       : null;
@@ -682,7 +689,7 @@ export const scheduleStore = {
   },
 
   async deleteSchedule(scheduleId, userId, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     if (!supabase) {
       const state = ensureDemoState();
       const target = state.schedules.find(
@@ -828,12 +835,17 @@ export const scheduleStore = {
   },
 
   async createOccurrenceIdempotent(payload) {
-    const existing = await this.findOccurrence(payload.schedule_id, payload.scheduled_date);
+    const isGuestOcc = payload?.user_id === DEMO_USER_ID;
+    const existing = isGuestOcc
+      ? ensureDemoState().scheduled_orders.find(
+          (o) => o.schedule_id === payload.schedule_id && o.scheduled_date === payload.scheduled_date
+        ) || null
+      : await this.findOccurrence(payload.schedule_id, payload.scheduled_date);
     if (existing) {
       return { created: false, occurrence: existing };
     }
 
-    const supabase = getSupabaseClient();
+    const supabase = isGuestOcc ? null : getSupabaseClient();
     const record = {
       id: crypto.randomUUID(),
       user_id: payload.user_id ?? null,
@@ -1168,7 +1180,7 @@ export const scheduleStore = {
   },
 
   async listUserOccurrences(userId, { dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     if (!supabase) {
       const state = ensureDemoState();
       const userSchedIds = new Set(
@@ -1290,7 +1302,7 @@ export const scheduleStore = {
   },
 
   async createNotificationIdempotent({ user_id, scheduled_order_id, notify_at, expires_at }) {
-    const supabase = getSupabaseClient();
+    const supabase = resolveClientForUser(user_id, null);
     if (!supabase) {
       const state = ensureDemoState();
       if (!Array.isArray(state.notifications)) state.notifications = [];
@@ -1353,7 +1365,7 @@ export const scheduleStore = {
   },
 
   async listNotifications({ userId = null, status = null } = {}) {
-    const supabase = getSupabaseClient();
+    const supabase = resolveClientForUser(userId, null);
     if (!supabase) {
       const state = ensureDemoState();
       if (!Array.isArray(state.notifications)) state.notifications = [];
@@ -1680,7 +1692,7 @@ export const scheduleStore = {
   },
 
   async upsertAutomationJobIdempotent(job) {
-    const supabase = getSupabaseClient();
+    const supabase = resolveClientForUser(job?.user_id, null);
     const record = {
       id: crypto.randomUUID(),
       user_id: job.user_id,
@@ -1763,7 +1775,7 @@ export const scheduleStore = {
   },
 
   async listUserAutomationJobs(userId, { limit = 30, dbClient } = {}) {
-    const supabase = dbClient || getSupabaseClient();
+    const supabase = resolveClientForUser(userId, dbClient);
     if (!supabase) {
       const state = ensureDemoState();
       if (!Array.isArray(state.automation_jobs)) state.automation_jobs = [];
