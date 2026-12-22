@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { getSupabaseAnonClient, getSupabaseClient } from '../config/supabase.js';
@@ -176,7 +177,90 @@ router.post('/demo-login', async (req, res) => {
     });
   }
 
-  // Live Supabase mode: issue isolated guest token without touching real accounts
+  // Live Supabase mode: use one dedicated, isolated real Supabase guest account so every Vercel Lambda shares persistent state
+  const adminClient = getSupabaseClient();
+  const anonClient = getSupabaseAnonClient();
+  if (adminClient && anonClient) {
+    const guestEmail = guestFallback.email;
+    const guestSecretBase =
+      process.env.DEMO_TOKEN_SECRET ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      'swiggy-schedule-guest-fallback';
+    const guestPassword = `Sg!${crypto
+      .createHash('sha256')
+      .update(`${guestSecretBase}:supabase-guest-account-v1`)
+      .digest('hex')
+      .slice(0, 28)}`;
+
+    try {
+      let signIn = await anonClient.auth.signInWithPassword({
+        email: guestEmail,
+        password: guestPassword,
+      });
+
+      if (signIn.error || !signIn.data?.session) {
+        const created = await adminClient.auth.admin.createUser({
+          email: guestEmail,
+          password: guestPassword,
+          email_confirm: true,
+          user_metadata: { name: 'Rachit (Guest)', is_guest: true },
+        });
+        if (created.data?.user?.id) {
+          await adminClient.from('profiles').upsert({
+            id: created.data.user.id,
+            name: 'Rachit (Guest)',
+            email: guestEmail,
+          });
+        } else {
+          // ensure password matches if guest account was provisioned earlier with a different secret
+          const listed = await adminClient.auth.admin.listUsers({ perPage: 200 });
+          const existing = listed.data?.users?.find(
+            (u) => String(u.email || '').toLowerCase() === guestEmail
+          );
+          if (existing?.id) {
+            await adminClient.auth.admin.updateUserById(existing.id, {
+              password: guestPassword,
+              email_confirm: true,
+              user_metadata: { name: 'Rachit (Guest)', is_guest: true },
+            });
+            await adminClient.from('profiles').upsert({
+              id: existing.id,
+              name: 'Rachit (Guest)',
+              email: guestEmail,
+            });
+          }
+        }
+        signIn = await anonClient.auth.signInWithPassword({
+          email: guestEmail,
+          password: guestPassword,
+        });
+      }
+
+      if (signIn.data?.session && signIn.data?.user) {
+        // guarantee profile row exists so FK constraints never fail
+        await adminClient.from('profiles').upsert({
+          id: signIn.data.user.id,
+          name: 'Rachit (Guest)',
+          email: guestEmail,
+        });
+        return res.json({
+          user: {
+            id: signIn.data.user.id,
+            name: 'Rachit (Guest)',
+            email: guestEmail,
+            is_guest: true,
+          },
+          access_token: signIn.data.session.access_token,
+          refresh_token: signIn.data.session.refresh_token,
+          mode: 'guest',
+        });
+      }
+    } catch (err) {
+      console.warn('[Guest Supabase Login Fallback]:', err?.message || err);
+    }
+  }
+
+  // Fallback when Supabase clients are unavailable (e.g. unit test flipping env.isDemoMode = false)
   const token = issueDemoToken(guestFallback);
   return res.json({
     user: {
